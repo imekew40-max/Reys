@@ -90,6 +90,7 @@ td input.q{width:64px;min-height:38px;text-align:right;padding:0 6px}
 .mrow{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:6px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:84px;background:var(--ink);color:var(--bg);border-radius:14px;padding:12px 16px;font-size:14px;z-index:30;opacity:0;pointer-events:none;transition:opacity .2s;max-width:min(92vw,460px)}
 .toast.on{opacity:1}
+.undo{position:fixed;left:50%;transform:translateX(-50%);bottom:84px;background:var(--ink);color:var(--bg);border-radius:14px;padding:8px 8px 8px 16px;font-size:14px;z-index:31;display:none;align-items:center;gap:12px;max-width:min(92vw,480px)}.undo.on{display:flex}.undo button{border:0;background:rgba(255,255,255,.2);color:inherit;font-weight:700;border-radius:10px;padding:9px 14px;min-height:36px;flex:none}
 .status{font-size:13px;color:var(--mute);white-space:nowrap}
 .status b{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:6px}
 .status.off b{background:var(--or)}
@@ -163,7 +164,7 @@ td input.q{width:64px;min-height:38px;text-align:right;padding:0 6px}
 <div id="root"><div class="wrapO"><p class="empty">Подключаюсь к базе…</p></div></div>
 <div class="sheet" id="sheet"></div>
 <div class="modal" id="modal"><div class="mbox" id="mbox"></div></div>
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast"></div><div class="undo" id="undo"><span id="undoT"></span><button id="undoB">Отменить</button></div>
 <input type="file" id="xf" accept=".xlsx,.xls" hidden>
 <input type="file" id="bf" accept=".json,application/json" hidden>
 <script src="config.js"></script>
@@ -429,9 +430,9 @@ OV.products=()=>`<div class="bar0"><h1 style="margin:0;flex:1 1 260px">Това�
  </tbody></table></div><p class="note">Товар не удаляется, а скрывается, чтобы старые отчёты не ломались. Цена запоминается в визите на момент продажи.</p>`;
 OV.staff=()=>`<div class="bar0"><h1 style="margin:0;flex:1 1 260px">Экспедиторы</h1><button class="btn" data-act="addstaff">Добавить</button></div>
  <div class="scroll"><table><thead><tr><th>Имя</th><th>Машина</th><th>Телефон</th><th class="n">Клиентов</th><th></th></tr></thead><tbody>
- ${sortN(D.S).map(s=>`<tr><td><b>${esc(s.n)}</b></td><td>${esc(s.car||'')}</td><td>${esc(s.ph||'')}</td><td class="n">${Object.values(D.C).filter(c=>c.staff===s.id).length}</td><td><button class="ib" data-es="${esc(s.id)}">Изменить</button></td></tr>`).join('')||'<tr><td colspan="5" class="empty">Пока никого.</td></tr>'}
+ ${sortN(D.S).map(s=>`<tr><td><b>${esc(s.n)}</b></td><td>${esc(s.car||'')}</td><td>${esc(s.ph||'')}</td><td class="n">${Object.values(D.C).filter(c=>c.staff===s.id).length}</td><td style="white-space:nowrap;text-align:right"><button class="ib" data-es="${esc(s.id)}">Изменить</button><button class="ib" style="color:var(--or)" data-delstaff="${esc(s.id)}">Удалить</button></td></tr>`).join('')||'<tr><td colspan="5" class="empty">Пока никого.</td></tr>'}
  </tbody></table></div>
- ${window.reysAccessHTML?window.reysAccessHTML()+'<div class="box" style="margin-top:16px"><b>Как подключить экспедитора</b><br><span style="font-size:14px">1. Отправьте экспедитору адрес приложения.<br>2. Он открывает его в Safari, нажимает «Зарегистрироваться» и вводит свою почту и пароль.<br>3. Вы даёте ему доступ в таблице выше («Экспедитор»).<br>4. Он выбирает себя в списке и добавляет «Рейс» на экран «Домой»: «Поделиться» → «На экран Домой».</span></div>':`<div class="box" style="margin-top:16px"><b>Как подключить экспедитора</b><br><span style="font-size:14px">1. Экспедитор регистрируется на claude.ai с телефона (бесплатно).<br>2. Вы открываете «Поделиться» у этой страницы и приглашаете его по почте с уровнем «Участник».<br>3. Он открывает ссылку в Safari, выбирает себя в списке и добавляет страницу на экран «Домой».</span></div>`}`;
+ ${window.reysAccessHTML?window.reysAccessHTML()+'<div class="box" style="margin-top:16px"><b>Как подключить экспедитора</b><br><span style="font-size:14px">1. Отправьте экспедитору адрес приложения.<br>2. Он открывает его в Safari (iPhone) или Chrome (Android), нажимает «Зарегистрироваться», вводит свою почту и пароль и подтверждает почту по письму.<br>3. Вы даёте ему доступ в таблице выше: кнопка «Экспедитор» напротив его почты.<br>4. Он нажимает «Проверить ещё раз», выбирает себя в списке и ставит «Рейс» на экран «Домой»: iPhone — «Поделиться» → «На экран Домой»; Android — меню ⋮ → «Установить приложение».</span></div>':`<div class="box" style="margin-top:16px"><b>Как подключить экспедитора</b><br><span style="font-size:14px">1. Экспедитор регистрируется на claude.ai с телефона (бесплатно).<br>2. Вы открываете «Поделиться» у этой страницы и приглашаете его по почте с уровнем «Участник».<br>3. Он открывает ссылку в Safari, выбирает себя в списке и добавляет страницу на экран «Домой».</span></div>`}`;
 function allRange(){const ds=Object.values(D.T).map(t=>t.date).sort();return[ds[0]||today,ds[ds.length-1]>today?ds[ds.length-1]:today]}
 function periodBar(){const[a0,b0]=allRange();const mStart=today.slice(0,8)+'01';
  const P=[['Сегодня',today,today],['7 дней',addDays(today,-6),today],['Месяц',mStart,today],['Всё время',a0,b0]];
@@ -497,6 +498,8 @@ function editProd(id){const p=D.P[id]||{};modal(id?'Товар':'Новый то
  async o=>{if(!o.n){toast('Введите название');throw 0}await put('products/'+(id||uid()),{...clean(p),n:o.n,u:o.u||'шт',p:num(o.p),active:o.active==='1'})});}
 function editStaff(id){const s=D.S[id]||{};modal(id?'Экспедитор':'Новый экспедитор',[{k:'n',l:'Имя',v:s.n},{k:'car',l:'Машина',v:s.car},{k:'ph',l:'Телефон',v:s.ph}],
  async o=>{if(!o.n){toast('Введите имя');throw 0}await put('staff/'+(id||uid()),{...clean(s),n:o.n,car:o.car,ph:o.ph})});}
+let ut;function undoBar(t,fn){const e=$('undo');$('undoT').textContent=t;e.classList.add('on');clearTimeout(ut);$('undoB').onclick=async()=>{clearTimeout(ut);e.classList.remove('on');await fn()};ut=setTimeout(()=>e.classList.remove('on'),10000)}
+async function delStaff(id){const s=D.S[id];if(!s)return;const snap=clean(s),nm=s.n||'';try{await del('staff/'+id)}catch(e){return}undoBar('Экспедитор «'+nm+'» удалён. История визитов сохранена.',async()=>{try{await put('staff/'+id,snap);toast('Экспедитор восстановлен')}catch(e){}})}
 function payModal(c){const d=debtOf(c);modal('Оплата долга в офисе: '+(D.C[c]?.n||''),[{k:'sum',l:'Сумма, '+D.cfg.cur+' · долг сейчас '+fmt(d),t:'number',v:Math.max(0,d)},{k:'date',l:'Дата',t:'date',v:today},{k:'note',l:'Комментарий',v:''}],
  async o=>{const s=num(o.sum);if(s<=0){toast('Введите сумму');throw 0}await put('pays/'+uid(),{c,sum:s,date:o.date,note:o.note})});}
 function importModal(kind){
@@ -664,7 +667,7 @@ document.addEventListener('click',async e=>{
  if(a.startsWith('delc|')){const id=a.slice(5);if(debtOf(id)!==0){toast('У клиента есть долг, удалить нельзя');return}try{await del('clients/'+id);closeModal()}catch(x){}return}
   if(ds.gotrip){oStaff=ds.gotrip;otab='routes';rMode='day';ed=null;LS.set('reys.otab',otab);draw();return}if(ds.ev){editVisit(ds.ev);return}if(ds.cl){closeTrip(ds.cl);return}if(ds.ec){editClient(ds.ec);return}if(a==='addclient'){editClient(null);return}
  if(ds.ep){editProd(ds.ep);return}if(a==='addprod'){editProd(null);return}
- if(ds.es){editStaff(ds.es);return}if(a==='addstaff'){editStaff(null);return}
+ if(ds.delstaff){delStaff(ds.delstaff);return}if(ds.es){editStaff(ds.es);return}if(a==='addstaff'){editStaff(null);return}
  if(ds.pay){payModal(ds.pay);return}
  if(a.startsWith('import|')){importModal(a.slice(7));return}
  if(a==='bkdown'){const out={};const M={products:D.P,clients:D.C,staff:D.S,trips:D.T,runs:RR,visits:VV,closes:D.Z,pays:D.Y,routes:D.Q};for(const[c,o]of Object.entries(M))for(const x of Object.values(o))out[c+'/'+x.id]=clean(x);out['cfg/main']={cur:D.cfg.cur,exLimit:D.cfg.exLimit,reasons:D.cfg.reasons,sig:D.cfg.sig??DEF.sig};const dl=await claude.use('downloads').catch(()=>null);if(!dl){toast('Скачивание недоступно в этом окне');return}let ok=false;try{await dl.save({filename:'Рейс копия '+today+'.json',data:JSON.stringify(out)});ok=true}catch(x){if(x?.code!=='declined')toast('Не удалось скачать копию')}if(ok){toast('Копия скачана');try{await put('cfg/main',{cur:D.cfg.cur,exLimit:num(D.cfg.exLimit)||15,reasons:D.cfg.reasons||DEF.reasons,bk:today,sig:D.cfg.sig??DEF.sig})}catch(x){}}return}
