@@ -41,8 +41,8 @@ create policy docs_read on public.docs for select to authenticated
   using (public.my_role() in ('admin','driver'));
 drop policy if exists docs_write on public.docs;
 create policy docs_write on public.docs for all to authenticated
-  using (public.my_role() = 'admin' or (public.my_role() = 'driver' and col = 'runs'))
-  with check (public.my_role() = 'admin' or (public.my_role() = 'driver' and col = 'runs'));
+  using (public.my_role() = 'admin' or (public.my_role() = 'driver' and col in ('runs','visits')))
+  with check (public.my_role() = 'admin' or (public.my_role() = 'driver' and col in ('runs','visits')));
 
 drop policy if exists prof_read on public.profiles;
 create policy prof_read on public.profiles for select to authenticated
