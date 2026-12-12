@@ -75,3 +75,11 @@ do $$ begin
   alter publication supabase_realtime add table public.docs;
 exception when duplicate_object then null; end $$;
 alter table public.docs replica identity full;
+
+-- Права на таблицы для вошедших пользователей (в новых проектах Supabase они не выдаются сами;
+-- без этого приложение пишет «Нет связи с базой»). Строки по-прежнему защищены политиками выше.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.docs to authenticated;
+grant select, update on public.profiles to authenticated;
+grant all on public.docs to service_role;
+grant all on public.profiles to service_role;
