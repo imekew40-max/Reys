@@ -151,7 +151,8 @@ td input.q{width:64px;min-height:38px;text-align:right;padding:0 6px}
 .lnk{display:flex;gap:8px;margin:0 0 10px}
 .lnk a,.lnk button{flex:1;border:0;text-align:center;border-radius:12px;background:var(--blueS);color:var(--blue);text-decoration:none;font-weight:600;padding:12px 6px;font-size:14px}
 .who{display:grid;gap:8px;margin-top:12px}
-.qrrow{display:flex;align-items:center;gap:12px;width:100%;margin:10px 0 2px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:inherit;font:inherit;text-align:left;cursor:pointer}.qrrow img{width:56px;height:56px;border-radius:8px;background:#fff;flex:none}.qrrow span{display:grid;gap:2px}.qrrow small{color:var(--mut,#667085);font-size:13px}.qrov{position:fixed;inset:0;z-index:40;border:0;background:#fff;color:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:12px;font:inherit;font-size:15px}.qrov img{max-width:min(100%,540px);max-height:calc(100% - 44px);width:auto;height:auto;object-fit:contain}
+.qrrow{display:flex;align-items:center;gap:12px;width:100%;margin:10px 0 2px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:inherit;font:inherit;text-align:left;cursor:pointer}.qrrow img{width:56px;height:56px;border-radius:8px;background:#fff;flex:none}.qrrow span{display:grid;gap:2px}.qrrow small{color:var(--mut,#667085);font-size:13px}.rcov{position:fixed;inset:0;z-index:40;background:#eef0f4;display:flex;flex-direction:column}.rcbar{display:flex;gap:8px;justify-content:flex-end;padding:10px 12px}.rcbar .btn{text-decoration:none;display:grid;place-items:center}.rcsc{flex:1;overflow:auto;padding:0 12px;text-align:center}.rcsc img{width:100%;max-width:420px;box-shadow:0 2px 12px #0002;border-radius:6px}
+.qrov{position:fixed;inset:0;z-index:40;border:0;background:#fff;color:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:12px;font:inherit;font-size:15px}.qrov img{max-width:min(100%,540px);max-height:calc(100% - 44px);width:auto;height:auto;object-fit:contain}
 .chk{display:flex;gap:10px;align-items:center;padding:12px;border-radius:14px;background:var(--card);font-size:15px}
 .chk input{width:24px;height:24px;min-height:0}
 @media(max-width:600px){.hm{display:none}table{font-size:14px}th,td{padding:6px 4px}.top{padding:8px 12px 0}.tr{gap:8px}.seg button{padding:8px 10px}#inst{display:none}.wrapO{padding:14px 12px 60px}h1{font-size:28px}.bar0>.btn{flex:1 1 auto}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.tile b{font-size:19px}.status{font-size:12px}}
@@ -374,6 +375,51 @@ function editVisit(key){
   await put('visits/'+id,{trip,c,date:dt,staff:st,...nv});toast('Визит исправлен')},
   `<div class="m">${esc(dLabel(dt))} · ${esc(D.S[st]?.n||'')}. Изменение запишется с пометкой «исправлено». Остаток в машине, долг и отчёты пересчитаются сами.</div>${v.fix?`<div class="m">Прежнее исправление: ${esc(v.fix.at)}, ${esc(v.fix.note)}</div>`:''}${v.sig?sigSvg(v.sig):''}<button class="btn red" data-act="delvisit|${esc(id)}">Удалить визит (внесён по ошибке)</button>`)}
 /* driver: receipt for WhatsApp and signature pad */
+let logoImg=null,logoSrc='';
+function getLogo(){const u=D.cfg.logo||'';if(u!==logoSrc){logoSrc=u;logoImg=null;if(u){const im=new Image();im.onload=()=>{logoImg=im};im.src=u}}return logoImg}
+function rcptCanvas(o){
+ const W=600,P=28,fnt='Onest,system-ui,sans-serif',cv=document.createElement('canvas'),x=cv.getContext('2d');
+ const ops=[];let y=P;const add=(f)=>ops.push(f);
+ const wrap=(t,font,maxW)=>{x.font=font;const out=[];for(const para of String(t).split('\n')){let line='';for(const w of para.split(' ')){const tt=line?line+' '+w:w;if(x.measureText(tt).width>maxW&&line){out.push(line);line=w}else line=tt}out.push(line)}return out};
+ const text=(t,{size=20,bold=false,color='#14161c',align='left',gap=6,maxW=W-2*P}={})=>{const font=`${bold?700:400} ${size}px ${fnt}`;for(const l of wrap(t,font,maxW)){const yy=y+size;add(()=>{x.font=font;x.fillStyle=color;x.textAlign=align;x.fillText(l,align==='center'?W/2:align==='right'?W-P:P,yy)});y+=size+gap}};
+ const row=(l,r,{size=19,bold=false,color='#14161c'}={})=>{const font=`${bold?700:400} ${size}px ${fnt}`;x.font=font;const rw=x.measureText(r).width;const ls=wrap(l,font,W-2*P-rw-16);ls.forEach((t,i)=>{const yy=y+size;add(()=>{x.font=font;x.fillStyle=color;x.textAlign='left';x.fillText(t,P,yy);if(i===0){x.textAlign='right';x.fillText(r,W-P,yy)}});y+=size+5});y+=3};
+ const line=(dash)=>{const yy=y+6;add(()=>{x.strokeStyle='#c9cdd6';x.lineWidth=1.5;x.setLineDash(dash?[6,5]:[]);x.beginPath();x.moveTo(P,yy);x.lineTo(W-P,yy);x.stroke();x.setLineDash([])});y+=16};
+ const lg=getLogo();
+ if(lg){const h=Math.min(90,lg.height*Math.min(1,(W-2*P)/lg.width)),w=lg.width*h/lg.height,yy=y;add(()=>x.drawImage(lg,(W-w)/2,yy,w,h));y+=h+10}
+ if(D.cfg.co)text(D.cfg.co,{size:24,bold:true,align:'center',gap:4});
+ const req=[D.cfg.bin?'БИН/ИИН '+D.cfg.bin:'',D.cfg.adr,D.cfg.tel].filter(Boolean);for(const r of req)text(r,{size:17,color:'#5b6070',align:'center',gap:3});
+ line();
+ text('НАКЛАДНАЯ № '+o.no,{size:22,bold:true,align:'center',gap:4});
+ text(o.when,{size:17,color:'#5b6070',align:'center',gap:8});
+ row('Покупатель',o.client||'—');if(o.adr)text(o.adr,{size:16,color:'#5b6070',gap:4});if(o.staff)row('Экспедитор',o.staff);
+ line();
+ for(const it of o.items){text(it.n,{size:19,bold:true,gap:2});row(`${it.q} шт × ${fmt(it.p)}`,fmt(it.q*it.p),{size:18,color:'#3a3f4b'})}
+ if(!o.items.length)text('Отгрузки нет',{size:18,color:'#5b6070'});
+ if(o.ret.length){line(true);text('Обмен и возврат',{size:18,bold:true,gap:4});for(const r of o.ret)row(`${r.k==='обмен'?'Обмен':'Возврат'}: ${r.n}, ${r.q} шт (${r.r})`,r.k==='обмен'?'—':'−'+fmt(r.s),{size:17,color:'#3a3f4b'})}
+ line();
+ row('ИТОГО К ОПЛАТЕ',fmt(o.due),{size:22,bold:true});
+ if(o.cash)row('Оплачено наличными',fmt(o.cash));
+ if(o.card)row('Оплачено Kaspi / переводом',fmt(o.card));
+ row('В долг по накладной',fmt(o.debt),{bold:o.debt>0,color:o.debt>0?'#d9400a':'#14161c'});
+ if(o.total!=null)row('Общий долг магазина',fmt(o.total),{bold:o.total>0,color:o.total>0?'#d9400a':'#14161c'});
+ if(o.sig&&o.sig.length){line(true);text('Товар получил:',{size:16,color:'#5b6070',gap:2});const yy=y,h=110;add(()=>{x.save();x.translate(P,yy);x.scale(330/600,h/200);x.strokeStyle='#14161c';x.lineWidth=4;x.lineCap='round';x.lineJoin='round';for(const st of o.sig){x.beginPath();st.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));x.stroke()}x.restore()});y+=h+4}
+ else if(o.signed){text('Получение подтверждено клиентом',{size:16,color:'#5b6070'})}
+ line(true);
+ if(D.cfg.sig)text(D.cfg.sig,{size:18,align:'center',gap:4});
+ text('Документ не является фискальным чеком',{size:13,color:'#8a8f9c',align:'center',gap:2});
+ y+=P;cv.width=W*2;cv.height=Math.ceil(y)*2;x.scale(2,2);x.fillStyle='#fff';x.fillRect(0,0,W,y);x.textBaseline='alphabetic';for(const f of ops)f();return cv}
+function rcptData(){const c=D.C[cur.c]||{},d=draft,t=cur.t,date=t.date||dDate;
+ const idx=(t.stops||[]).findIndex(s=>s.c===cur.c)+1,sn=Object.keys(D.S).sort().indexOf(t.staff||myStaff)+1;
+ const items=Object.entries(d.del||{}).filter(([,q])=>q).map(([p,q])=>({n:pname(p),q:num(q),p:price(p,d)}));
+ const ret=(d.ret||[]).map(r=>({k:r.k,n:pname(r.p),q:r.q,r:r.r,s:r.q*price(r.p,d)}));
+ const dd=due(d),cash=d.done?num(d.pay?.cash):(payM==='cash'?paidOf(d):0),card=d.done?num(d.pay?.card):(payM==='card'?paidOf(d):0);
+ const debt=d.done?Math.max(0,num(d.pay?.debt)):Math.max(0,Math.round(dd-paidOf(d)));
+ return{no:String(date).slice(2).replace(/-/g,'')+'-'+(sn||1)+String(idx||1).padStart(2,'0'),when:dLabel(date)+', '+(d.at||hm()),client:c.n,adr:c.a,staff:D.S[t.staff||myStaff]?.n||'',items,ret,due:dd,cash,card,debt,total:d.done?Math.max(0,Math.round(debtOf(cur.c))):null,sig:d.sig,signed:d.signed}}
+function dataBlob(u){const[h,b]=u.split(',');const bin=atob(b),a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return new Blob([a],{type:h.slice(5).split(';')[0]})}
+function showRcpt(o,share){const u=rcptCanvas(o).toDataURL('image/png'),name='Накладная '+o.no+'.png';
+ if(share){try{const f=new File([dataBlob(u)],name,{type:'image/png'});if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f]}).catch(()=>{});return}}catch(e){}}
+ const ov=document.createElement('div');ov.className='rcov';ov.innerHTML=`<div class="rcbar"><a class="btn alt" href="${u}" download="${esc(name)}">Скачать</a><button class="btn" data-act="rcclose">Закрыть</button></div><div class="rcsc"><img src="${u}" alt="Накладная"></div><p class="m" style="text-align:center;margin:6px">На телефоне: нажмите и удерживайте картинку, чтобы сохранить или отправить.</p>`;document.body.appendChild(ov)}
+function rcptBtn(){return `<button class="btn w" style="margin-top:10px" data-act="rcpt">Отправить чек картинкой</button>`}
 function waBtn(){const c=D.C[cur.c]||{},d=draft;
  const L=['Накладная от '+dLabel(cur.t.date||dDate)];if(c.n)L.push('Магазин: '+c.n);
  for(const[p,q]of Object.entries(d.del||{}))if(q)L.push(`${pname(p)}: ${q} шт × ${Math.round(price(p,d))} = ${fmt(q*price(p,d))}`);
@@ -381,7 +427,7 @@ function waBtn(){const c=D.C[cur.c]||{},d=draft;
  const dd=due(d),pd=paidOf(d),dbt=d.done?num(d.pay?.debt):Math.max(0,Math.round(dd-pd));
  L.push('К оплате: '+fmt(dd),'Оплачено: '+fmt(pd),'В долг: '+fmt(dbt));
  if(D.S[myStaff]?.n)L.push('Экспедитор: '+D.S[myStaff].n);if(D.cfg.sig)L.push(D.cfg.sig);
- return `<a class="btn alt w" style="display:grid;place-items:center;text-decoration:none;margin-top:10px" href="${esc(waUrl(c.ph,L.join('\n')))}" target="_blank" rel="noopener">Отправить чек в WhatsApp</a>`}
+ return `<a class="btn alt w" style="display:grid;place-items:center;text-decoration:none;margin-top:10px" href="${esc(waUrl(c.ph,L.join('\n')))}" target="_blank" rel="noopener">Отправить текстом в WhatsApp</a>`}
 function initSig(){const cv=$('sigc');if(!cv)return;const x=cv.getContext('2d');
  x.lineWidth=3;x.lineCap='round';x.lineJoin='round';x.strokeStyle=getComputedStyle(document.body).color;
  const paint=()=>{x.clearRect(0,0,600,200);for(const s of draft.sig||[]){x.beginPath();s.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));if(s.length===1)x.lineTo(s[0][0]+.1,s[0][1]);x.stroke()}};
@@ -517,7 +563,14 @@ OV.settings=()=>`<h1>Настройки</h1><div class="cols"><div>
  <div class="f" style="margin-top:10px"><label for="sCity">Город для поиска адресов в навигаторе</label><input id="sCity" placeholder="например, Кызылорда" value="${esc(D.cfg.city||'')}"></div>
  <div class="f" style="margin-top:10px"><label for="sR">Причины обмена, через запятую</label><input id="sR" value="${esc((D.cfg.reasons||[]).join(', '))}"></div>
  <div class="f" style="margin-top:10px"><label for="sSig">Подпись в чеке и в напоминании должнику</label><input id="sSig" value="${esc(D.cfg.sig??'')}"></div>
- <div class="f" style="margin-top:10px"><label for="sSheet">Ссылка на Google Таблицу учёта</label><input id="sSheet" inputmode="url" placeholder="https://docs.google.com/spreadsheets/d/…" value="${esc(D.cfg.sheet||'')}"></div><button class="btn" style="margin-top:14px" data-act="savecfg">Сохранить</button></div>
+ <div class="f" style="margin-top:10px"><label for="sSheet">Ссылка на Google Таблицу учёта</label><input id="sSheet" inputmode="url" placeholder="https://docs.google.com/spreadsheets/d/…" value="${esc(D.cfg.sheet||'')}"></div><div class="box" style="margin-top:14px"><b>Чек для клиента</b><br><span style="font-size:14px">Эти данные и логотип печатаются в шапке накладной, которую экспедитор отправляет магазину картинкой.</span>
+ <div class="f" style="margin-top:10px"><label for="sCo">Название компании</label><input id="sCo" placeholder="ТОО «…» или ИП …" value="${esc(D.cfg.co||'')}"></div>
+ <div class="f" style="margin-top:10px"><label for="sBin">БИН / ИИН</label><input id="sBin" inputmode="numeric" value="${esc(D.cfg.bin||'')}"></div>
+ <div class="f" style="margin-top:10px"><label for="sAdr">Адрес</label><input id="sAdr" value="${esc(D.cfg.adr||'')}"></div>
+ <div class="f" style="margin-top:10px"><label for="sTel">Телефон для связи</label><input id="sTel" inputmode="tel" value="${esc(D.cfg.tel||'')}"></div>
+ <div class="f" style="margin-top:10px"><label>Логотип</label>${D.cfg.logo?`<img src="${esc(D.cfg.logo)}" alt="Логотип" style="max-width:160px;max-height:80px;display:block;margin:4px 0 8px">`:''}<div class="bar0" style="margin:0"><button class="btn alt" data-act="logo">${D.cfg.logo?'Заменить логотип':'Загрузить логотип'}</button>${D.cfg.logo?'<button class="btn alt" data-act="nologo">Убрать</button>':''}</div><input type="file" id="logoF" accept="image/*" hidden></div>
+ <button class="btn alt" style="margin-top:10px" data-act="rcptdemo">Посмотреть пример чека</button></div>
+<button class="btn" style="margin-top:14px" data-act="savecfg">Сохранить</button></div>
  <div><div class="box"><b>Загрузка из Excel</b><br><span style="font-size:14px">Заполните шаблон (листы «Экспедиторы», «Товары», «Клиенты») и загрузите его. Записи с тем же названием обновятся, дублей не будет.</span><br><div class="bar0" style="margin:10px 0 0"><button class="btn" data-act="ximp">Загрузить Excel</button><button class="btn alt" data-act="xtpl">Скачать шаблон</button></div></div><div class="box"><b>Установка на компьютер</b><br><span style="font-size:14px">Откройте ту же ссылку в Chrome или Edge: справа в адресной строке появится значок установки (или кнопка «Установить на компьютер» вверху). Приложение откроется отдельным окном, как обычная программа. Safari на Mac: «Файл» → «Добавить в Dock». Данные и вход те же, что и на телефоне.</span></div><div class="box"><b>Резервная копия</b><br><span style="font-size:14px">Все данные одним файлом: для сохранения или переноса в другую версию «Рейса».</span><br><span style="font-size:14px">Последняя копия: ${D.cfg.bk?esc(dLabel(D.cfg.bk)):'не делалась'}.</span><div class="bar0" style="margin:10px 0 0"><button class="btn alt" data-act="bkdown">Скачать копию</button><button class="btn alt" data-act="bkup">Загрузить копию</button></div></div><div class="box"><b>Пример данных</b><br><span style="font-size:14px">Товары, клиенты, экспедиторы и маршруты с пометкой «пример» добавлены для показа. Когда внесёте свои, удалите их одной кнопкой.</span><br><button class="btn red" style="margin-top:10px" data-act="clearsample">Удалить пример</button></div></div></div>`;
 /* ---------- modal ---------- */
 let mSave=null;
@@ -672,7 +725,7 @@ function stPay(ro){
 function stEnd(ro){const p=draft.pay;
  return `<div class="box"><div class="tot"><span>Отгружено</span><b>${fmt(sumQ(draft.del,draft))}</b></div><div class="tot"><span>Обмен</span><b>${fmt(retSum(draft.ret,'обмен',draft))}</b></div><div class="tot"><span>Возврат</span><b>−${fmt(retSum(draft.ret,'возврат',draft))}</b></div><hr style="border:0;border-top:1px solid var(--line)"><div class="tot"><span>Оплачено</span><b>${fmt(paidOf(draft))}</b></div><div class="tot"><span>В долг</span><b>${fmt(ro?p.debt:Math.max(0,due(draft)-paidOf(draft)))}</b></div></div>
  ${ro?(draft.signed?'<div class="good">Накладная подписана клиентом.</div>'+sigSvg(draft.sig):'<div class="warn">Подпись клиента не отмечена.</div>'):`<div class="m">Подпись клиента пальцем</div><canvas id="sigc" width="600" height="200" style="width:100%;height:auto;aspect-ratio:3/1;background:var(--card);border-radius:12px;touch-action:none;user-select:none;-webkit-user-select:none"></canvas><button class="ib" data-act="sigclear">Очистить подпись</button><label class="chk"><input type="checkbox" id="sgn" ${draft.signed?'checked':''}> Клиент подписал накладную (если без росписи)</label>`}
- ${waBtn()}`;}
+ ${rcptBtn()}${waBtn()}`;}
 function readPay(){if(draft.done)return;const d=due(draft);
  if(payM==='debt'){draft.pay={cash:0,card:0,debt:d};return}
  const el=$('amt');if(!el)return;const got=Math.max(0,num(el.value));draft.pay={cash:payM==='cash'?got:0,card:payM==='card'?got:0,debt:Math.max(0,d-got)};}
@@ -691,6 +744,10 @@ function finish(){
  const q=queue().filter(y=>!(y.trip===cur.t.id&&y.c===cur.c));q.push({trip:cur.t.id,c:cur.c,v:draft});LS.set('reys.queue',q);
  const n=D.C[cur.c]?.n||'';closeSheet();toast('Визит закрыт: '+n);flush();}
 /* ---------- events ---------- */
+document.addEventListener('change',e=>{if(e.target.id!=='logoF')return;const f=e.target.files?.[0];e.target.value='';if(!f)return;
+ const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=async()=>{const k=Math.min(1,480/im.width,200/im.height),cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(im.width*k));cv.height=Math.max(1,Math.round(im.height*k));const x=cv.getContext('2d');x.drawImage(im,0,0,cv.width,cv.height);
+  let u=cv.toDataURL('image/png');if(u.length>150000)u=cv.toDataURL('image/jpeg',.85);if(u.length>200000){toast('Логотип слишком большой, возьмите картинку проще');return}
+  try{await put('cfg/main',{...clean(D.cfg),logo:u});toast('Логотип сохранён')}catch(x){}};im.onerror=()=>toast('Не удалось открыть картинку');im.src=r.result};r.readAsDataURL(f)});
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button');if(!b)return;const ds=b.dataset;const a=ds.act||'';
  if(ds.mode){mode=ds.mode;LS.set('reys.mode',mode);draw();return}
@@ -708,8 +765,13 @@ document.addEventListener('click',async e=>{
  if(ds.delstaff){delStaff(ds.delstaff);return}if(ds.es){editStaff(ds.es);return}if(a==='addstaff'){editStaff(null);return}
  if(ds.pay){payModal(ds.pay);return}
  if(a.startsWith('import|')){importModal(a.slice(7));return}
- if(a==='bkdown'){const out={};const M={products:D.P,clients:D.C,staff:D.S,trips:D.T,runs:RR,visits:VV,closes:D.Z,pays:D.Y,routes:D.Q};for(const[c,o]of Object.entries(M))for(const x of Object.values(o))out[c+'/'+x.id]=clean(x);out['cfg/main']={cur:D.cfg.cur,exLimit:D.cfg.exLimit,reasons:D.cfg.reasons,city:D.cfg.city||'',sig:D.cfg.sig??DEF.sig};const dl=await claude.use('downloads').catch(()=>null);if(!dl){toast('Скачивание недоступно в этом окне');return}let ok=false;try{await dl.save({filename:'Рейс копия '+today+'.json',data:JSON.stringify(out)});ok=true}catch(x){if(x?.code!=='declined')toast('Не удалось скачать копию')}if(ok){toast('Копия скачана');try{await put('cfg/main',{cur:D.cfg.cur,exLimit:num(D.cfg.exLimit)||15,reasons:D.cfg.reasons||DEF.reasons,bk:today,sig:D.cfg.sig??DEF.sig})}catch(x){}}return}
+ if(a==='bkdown'){const out={};const M={products:D.P,clients:D.C,staff:D.S,trips:D.T,runs:RR,visits:VV,closes:D.Z,pays:D.Y,routes:D.Q};for(const[c,o]of Object.entries(M))for(const x of Object.values(o))out[c+'/'+x.id]=clean(x);out['cfg/main']=clean(D.cfg);const dl=await claude.use('downloads').catch(()=>null);if(!dl){toast('Скачивание недоступно в этом окне');return}let ok=false;try{await dl.save({filename:'Рейс копия '+today+'.json',data:JSON.stringify(out)});ok=true}catch(x){if(x?.code!=='declined')toast('Не удалось скачать копию')}if(ok){toast('Копия скачана');try{await put('cfg/main',{...clean(D.cfg),bk:today})}catch(x){}}return}
  if(a==='bkup'){$('bf').click();return}
+ if(a==='rcpt'){readPay&&!draft.done&&readPay();getLogo();setTimeout(()=>showRcpt(rcptData(),true),logoImg||!D.cfg.logo?0:200);return}
+ if(a==='rcclose'){b.closest('.rcov')?.remove();return}
+ if(a==='logo'){$('logoF').click();return}
+ if(a==='nologo'){try{await put('cfg/main',{...clean(D.cfg),logo:''});toast('Логотип убран')}catch(x){}return}
+ if(a==='rcptdemo'){getLogo();const ps=Object.values(D.P).slice(0,3);setTimeout(()=>showRcpt({no:today.slice(2).replace(/-/g,'')+'-101',when:dLabel(today)+', 10:30',client:'Магазин «Пример»',adr:'ул. Абая, 8',staff:Object.values(D.S)[0]?.n||'Экспедитор',items:ps.map((p,i)=>({n:p.n,q:10+i*5,p:num(p.p)})),ret:ps[0]?[{k:'обмен',n:ps[0].n,q:2,r:'Брак',s:2*num(ps[0].p)}]:[],due:ps.reduce((a,p,i)=>a+(10+i*5)*num(p.p),0),cash:0,card:ps.reduce((a,p,i)=>a+(10+i*5)*num(p.p),0),debt:0,total:0,sig:null,signed:true},false),200);return}
  if(a==='xlsx'){xlsxExport();return}if(a==='xtpl'){xlsxTemplate();return}if(a==='ximp'){$('xf').click();return}if(ds.per){[rFrom,rTo]=ds.per.split('|');jLimit=300;draw();return}if(ds.jv){jView=ds.jv;jSort={k:'date',d:-1};jLimit=300;draw();return}if(ds.sort){jSort={k:ds.sort,d:jSort.k===ds.sort?-jSort.d:1};draw();return}if(a==='jmore'){jLimit+=300;draw();return}
  if(ds.mv){const[i,d]=ds.mv.split('|').map(Number);const j=i+d;if(j<0||j>=ed.stops.length)return;[ed.stops[i],ed.stops[j]]=[ed.stops[j],ed.stops[i]];ed.dirty=true;draw();return}
  if(ds.rm){const i=+ds.rm;if(ed.kind==='day'&&D.R[ed.id]?.v?.[ed.stops[i].c]){toast('Точка уже посещена');return}ed.stops.splice(i,1);ed.dirty=true;draw();return}
@@ -727,7 +789,7 @@ document.addEventListener('click',async e=>{
  if(a==='savetpl'){const n=($('tN')?.value||ed.n||'').trim();if(!n){toast('Введите название маршрута');return}ed.n=n;ed.staff=$('tS')?.value||ed.staff;ed.reserve=num($('resv')?.value??ed.reserve);
   const{id,kind,isNew,dirty,...r}=ed;r.from=r.from&&!isNew?r.from:today;try{await put('routes/'+id,clean(r));ed.isNew=false;ed.dirty=false;toast('Маршрут сохранён. Он будет появляться у экспедитора каждый выбранный день');draw()}catch(x){}return}
  if(a==='deltpl'){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Точно удалить? Нажмите ещё раз';return}try{await del('routes/'+ed.id);ed=null;toast('Маршрут удалён');draw()}catch(x){}return}
- if(a==='savecfg'){try{await put('cfg/main',{cur:$('sCur').value.trim()||'₸',exLimit:num($('sEx').value)||15,reasons:$('sR').value.split(',').map(x=>x.trim()).filter(Boolean),city:$('sCity').value.trim(),bk:D.cfg.bk||'',sig:$('sSig').value.trim(),sheet:(()=>{const u=$('sSheet').value.trim();return sheetOk(u)?u:''})()});toast(($('sSheet').value.trim()&&!sheetOk($('sSheet').value.trim()))?'Сохранено, но ссылка на таблицу не принята: нужна ссылка docs.google.com/spreadsheets':'Сохранено')}catch(x){}return}
+ if(a==='savecfg'){try{await put('cfg/main',{...clean(D.cfg),co:$('sCo').value.trim(),bin:$('sBin').value.trim(),adr:$('sAdr').value.trim(),tel:$('sTel').value.trim(),cur:$('sCur').value.trim()||'₸',exLimit:num($('sEx').value)||15,reasons:$('sR').value.split(',').map(x=>x.trim()).filter(Boolean),city:$('sCity').value.trim(),bk:D.cfg.bk||'',sig:$('sSig').value.trim(),sheet:(()=>{const u=$('sSheet').value.trim();return sheetOk(u)?u:''})()});toast(($('sSheet').value.trim()&&!sheetOk($('sSheet').value.trim()))?'Сохранено, но ссылка на таблицу не принята: нужна ссылка docs.google.com/spreadsheets':'Сохранено')}catch(x){}return}
  if(a==='clearsample'){let n=0;for(const[col,o]of[['routes',D.Q],['runs',RR],['visits',VV],['closes',D.Z],['trips',D.T],['pays',D.Y],['clients',D.C],['products',D.P],['staff',D.S]])for(const x of Object.values(o))if(x.sample){try{await del(col+'/'+x.id);n++}catch(e){}}ed=null;toast('Удалено записей: '+n);return}
  if(ds.go){e.preventDefault();navModal(ds.go);return}
  if(ds.geo){saveGeo(ds.geo);return}
