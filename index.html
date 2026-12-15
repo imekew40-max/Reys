@@ -111,6 +111,10 @@ td input.q{width:64px;min-height:38px;text-align:right;padding:0 6px}
 .stop{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:10px;align-items:center;padding:12px;border-radius:16px;background:var(--card);margin-bottom:8px;border:2px solid transparent;width:100%;text-align:left}
 .stop.next{border-color:var(--blue);background:var(--app)}
 .stop.done{opacity:.62}
+.stopw{display:flex;gap:8px;align-items:stretch;margin-bottom:8px}.stopw .stop{margin:0;flex:1;min-width:0}
+.go{flex:none;width:58px;border-radius:16px;background:var(--blueS);color:var(--blue);font-weight:700;font-size:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0}
+.go svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.navl{display:grid;gap:8px;margin:12px 0}.navl a{display:block;text-align:center;border-radius:12px;background:var(--blueS);color:var(--blue);text-decoration:none;font-weight:600;padding:14px 8px;font-size:15px}
 .num{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:14px;background:var(--app);border:1px solid var(--line)}
 .done .num{background:var(--ok);color:#fff;border:0}
 .next .num{background:var(--blue);color:#fff;border:0}
@@ -145,7 +149,7 @@ td input.q{width:64px;min-height:38px;text-align:right;padding:0 6px}
 .kb i.bad{background:var(--or)}
 .kb u{position:absolute;top:0;bottom:0;width:2px;background:var(--ink)}
 .lnk{display:flex;gap:8px;margin:0 0 10px}
-.lnk a{flex:1;text-align:center;border-radius:12px;background:var(--blueS);color:var(--blue);text-decoration:none;font-weight:600;padding:12px 6px;font-size:14px}
+.lnk a,.lnk button{flex:1;border:0;text-align:center;border-radius:12px;background:var(--blueS);color:var(--blue);text-decoration:none;font-weight:600;padding:12px 6px;font-size:14px}
 .who{display:grid;gap:8px;margin-top:12px}
 .qrrow{display:flex;align-items:center;gap:12px;width:100%;margin:10px 0 2px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:inherit;font:inherit;text-align:left;cursor:pointer}.qrrow img{width:56px;height:56px;border-radius:8px;background:#fff;flex:none}.qrrow span{display:grid;gap:2px}.qrrow small{color:var(--mut,#667085);font-size:13px}.qrov{position:fixed;inset:0;z-index:40;border:0;background:#fff;color:#111;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:12px;font:inherit;font-size:15px}.qrov img{max-width:min(100%,540px);max-height:calc(100% - 44px);width:auto;height:auto;object-fit:contain}
 .chk{display:flex;gap:10px;align-items:center;padding:12px;border-radius:14px;background:var(--card);font-size:15px}
@@ -205,6 +209,33 @@ const paidOf=v=>num(v.pay?.cash)+num(v.pay?.card);
 const prods=()=>Object.values(D.P).filter(p=>p.active!==false).sort((a,b)=>String(a.n).localeCompare(String(b.n),'ru'));
 const sortN=o=>Object.values(o).sort((a,b)=>String(a.n).localeCompare(String(b.n),'ru'));
 let dc=null,ver=0,jc={};
+/* ---------- навигация ---------- */
+let gmc=null,gmv=-1;
+function geoMap(){if(gmc&&gmv===ver)return gmc;const m={};
+ for(const c of Object.values(D.C))if(Array.isArray(c.g)&&c.g.length>=2)m[c.id]=[+c.g[0],+c.g[1],+c.g[2]||0];
+ for(const r of Object.values(D.R))for(const[c,g]of Object.entries(r.g||{}))if(Array.isArray(g)&&(!m[c]||(+g[2]||0)>m[c][2]))m[c]=[+g[0],+g[1],+g[2]||0];
+ gmc=m;gmv=ver;return m}
+function geoOf(c){let g=geoMap()[c];for(const x of LS.get('reys.geoq',[]))if(x.c===c&&(!g||x.g[2]>g[2]))g=x.g;return g||null}
+function navLinks(c){const C=D.C[c]||{},g=geoOf(c),city=String(D.cfg.city||'').trim();
+ const q=encodeURIComponent([city&&!String(C.a||'').toLowerCase().includes(city.toLowerCase())?city:'',C.a||C.n||''].filter(Boolean).join(', '));
+ if(g){const[la,lo]=g;return[['2ГИС',`https://2gis.kz/routeSearch/rsType/car/to/${lo},${la}`],['Яндекс Карты',`https://yandex.kz/maps/?rtext=~${la},${lo}&rtt=auto`],['Google Карты',`https://www.google.com/maps/dir/?api=1&destination=${la},${lo}&travelmode=driving`],['Карты Apple',`https://maps.apple.com/?daddr=${la},${lo}&dirflg=d`]]}
+ return[['2ГИС',`https://2gis.kz/search/${q}`],['Яндекс Карты',`https://yandex.kz/maps/?text=${q}`],['Google Карты',`https://www.google.com/maps/dir/?api=1&destination=${q}&travelmode=driving`],['Карты Apple',`https://maps.apple.com/?daddr=${q}&dirflg=d`]]}
+function navModal(c){const C=D.C[c]||{},g=geoOf(c);
+ $('mbox').innerHTML=`<h2>Поехать: ${esc(C.n||'')}</h2><div class="m">${esc(C.a||'Адрес не указан')}</div>
+ <div class="${g?'good':'warn'}" style="margin-top:10px">${g?'Маршрут построится точно по сохранённой точке.':'Координат пока нет, карта ищет по адресу. Будете у магазина — нажмите «Я у магазина», и дальше навигатор поведёт точно.'}</div>
+ <div class="navl">${navLinks(c).map(([l,u])=>`<a href="${esc(u)}" target="_blank" rel="noopener">${l}</a>`).join('')}</div>
+ <button class="btn alt w" style="white-space:normal" data-geo="${esc(c)}">📍 Я у магазина — запомнить точку</button>
+ <div class="mrow"><button class="btn alt" data-act="mclose">Закрыть</button></div>`;
+ $('modal').classList.add('on')}
+function saveGeo(c){
+ if(!navigator.geolocation){toast('Телефон не даёт координаты');return}
+ toast('Определяю место…');
+ navigator.geolocation.getCurrentPosition(p=>{const g=[+p.coords.latitude.toFixed(6),+p.coords.longitude.toFixed(6),Date.now()],acc=Math.round(p.coords.accuracy||0);
+  const t=myStaff?myTrip():null;const trip=t?t.id:(today+'_office');
+  const q=LS.get('reys.geoq',[]).filter(x=>x.c!==c);q.push({trip,c,g});LS.set('reys.geoq',q);
+  toast('Координаты сохранены'+(acc?` (точность ~${acc} м)`:''));closeModal();flush()},
+  e=>toast(e.code===1?'Разрешите доступ к геопозиции: Настройки → Конфиденциальность → Службы геолокации → Safari':'Не удалось определить место. Попробуйте ещё раз на улице'),
+  {enableHighAccuracy:true,timeout:20000,maximumAge:0})}
 function debts(){if(dc)return dc;const m={};for(const c of Object.values(D.C))m[c.id]=num(c.debt0);
  for(const r of Object.values(D.R))for(const[cc,v]of Object.entries(r.v||{}))if(v.done){let d=num(v.pay?.debt);const over=paidOf(v)-due(v);if(over>0)d-=over;m[cc]=(m[cc]||0)+d}
  for(const p of Object.values(D.Y))m[p.c]=(m[p.c]||0)-num(p.sum);
@@ -483,6 +514,7 @@ OV.reports=()=>{
 OV.settings=()=>`<h1>Настройки</h1><div class="cols"><div>
  <div class="f"><label for="sCur">Валюта</label><input id="sCur" value="${esc(D.cfg.cur)}"></div>
  <div class="f" style="margin-top:10px"><label for="sEx">Норма обменов и возвратов, % от отгрузки</label><input id="sEx" inputmode="decimal" value="${esc(D.cfg.exLimit)}"></div>
+ <div class="f" style="margin-top:10px"><label for="sCity">Город для поиска адресов в навигаторе</label><input id="sCity" placeholder="например, Кызылорда" value="${esc(D.cfg.city||'')}"></div>
  <div class="f" style="margin-top:10px"><label for="sR">Причины обмена, через запятую</label><input id="sR" value="${esc((D.cfg.reasons||[]).join(', '))}"></div>
  <div class="f" style="margin-top:10px"><label for="sSig">Подпись в чеке и в напоминании должнику</label><input id="sSig" value="${esc(D.cfg.sig??'')}"></div>
  <div class="f" style="margin-top:10px"><label for="sSheet">Ссылка на Google Таблицу учёта</label><input id="sSheet" inputmode="url" placeholder="https://docs.google.com/spreadsheets/d/…" value="${esc(D.cfg.sheet||'')}"></div><button class="btn" style="margin-top:14px" data-act="savecfg">Сохранить</button></div>
@@ -495,8 +527,9 @@ function modal(title,fields,onSave,extra=''){
  $('modal').classList.add('on');setTimeout(()=>$('mbox').querySelector('input,select,textarea')?.focus(),30);}
 function closeModal(){$('modal').classList.remove('on');mSave=null;render()}
 const staffOpts=()=>[['','—'],...sortN(D.S).map(s=>[s.id,s.n])];
-function editClient(id){const c=D.C[id]||{};modal(id?'Клиент':'Новый клиент',[{k:'n',l:'Название',v:c.n},{k:'a',l:'Адрес',v:c.a},{k:'ph',l:'Телефон',v:c.ph},{k:'staff',l:'Экспедитор',v:c.staff,opts:staffOpts()},{k:'debt0',l:'Начальный долг (перенос из Excel)',v:c.debt0||0,t:'number'},{k:'closed',l:'Статус',v:c.closed?'1':'0',opts:[['0','Работает'],['1','Закрыт / больше не работаем (убрать из маршрутов)']]}],
- async o=>{if(!o.n){toast('Введите название');throw 0}await put('clients/'+(id||uid()),{...clean(c),n:o.n,a:o.a,ph:o.ph,staff:o.staff,debt0:num(o.debt0),closed:o.closed==='1'})},
+function parseGeo(t,old){const m=String(t||'').match(/(-?\d+(?:[.,]\d+)?)\s*[,; ]\s*(-?\d+(?:[.,]\d+)?)/);if(!m)return null;const a=+m[1].replace(',','.'),b=+m[2].replace(',','.');if(Math.abs(a)>90||Math.abs(b)>180)return null;if(Array.isArray(old)&&+old[0]===a&&+old[1]===b)return old;return[a,b,Date.now()]}
+function editClient(id){const c=D.C[id]||{};modal(id?'Клиент':'Новый клиент',[{k:'n',l:'Название',v:c.n},{k:'a',l:'Адрес',v:c.a},{k:'ph',l:'Телефон',v:c.ph},{k:'staff',l:'Экспедитор',v:c.staff,opts:staffOpts()},{k:'debt0',l:'Начальный долг (перенос из Excel)',v:c.debt0||0,t:'number'},{k:'g',l:'Координаты для навигатора (широта, долгота)',v:Array.isArray(c.g)?c.g[0]+', '+c.g[1]:''},{k:'closed',l:'Статус',v:c.closed?'1':'0',opts:[['0','Работает'],['1','Закрыт / больше не работаем (убрать из маршрутов)']]}],
+ async o=>{if(!o.n){toast('Введите название');throw 0}await put('clients/'+(id||uid()),{...clean(c),n:o.n,a:o.a,ph:o.ph,staff:o.staff,debt0:num(o.debt0),closed:o.closed==='1',g:parseGeo(o.g,c.g)})},
  id?`<button class="btn red" data-act="delc|${esc(id)}">Удалить клиента</button>`:'');}
 function editProd(id){const p=D.P[id]||{};modal(id?'Товар':'Новый товар',[{k:'n',l:'Название',v:p.n},{k:'u',l:'Единица',v:p.u||'шт'},{k:'p',l:'Цена, '+D.cfg.cur,v:p.p||'',t:'number'},{k:'active',l:'Статус',v:p.active===false?'0':'1',opts:[['1','В продаже'],['0','Скрыт']]}],
  async o=>{if(!o.n){toast('Введите название');throw 0}await put('products/'+(id||uid()),{...clean(p),n:o.n,u:o.u||'шт',p:num(o.p),active:o.active==='1'})});}
@@ -578,7 +611,7 @@ function dRoute(){
  <div class="strip">${(t.stops||[]).map(s=>`<span class="${V[s.c]?.done?'d':s===nx?'n':''}"></span>`).join('')}</div></div>
  ${(t.stops||[]).map((s,i)=>{const v=V[s.c],dn=v?.done,c=D.C[s.c]||{},d0=debtOf(s.c);
   const right=dn?`<div class="amt">${fmt(paidOf(v))}</div><span class="tag g">${esc(v.at)}</span>`:`<div class="amt">${fmt(sumQ(s.o))}</div>${d0>0?`<span class="tag">долг ${fmt(d0)}</span>`:''}`;
-  return `<button class="stop ${dn?'done':s===nx?'next':''}" data-open="${esc(s.c)}"><span class="num">${dn?'✓':i+1}</span><span><b>${esc(c.n||'Клиент')}</b><span class="m">${esc(c.a||'')}</span></span><span>${right}</span></button>`}).join('')}
+  return `<div class="stopw"><button class="stop ${dn?'done':s===nx?'next':''}" data-open="${esc(s.c)}"><span class="num">${dn?'✓':i+1}</span><span><b>${esc(c.n||'Клиент')}</b><span class="m">${esc(c.a||'')}</span></span><span>${right}</span></button>${dn?'':`<button class="go" data-go="${esc(s.c)}" aria-label="Поехать: ${esc(c.n||'')}"><svg viewBox="0 0 24 24"><path d="M3 11l18-8-8 18-2-8z"/></svg>Поехать</button>`}</div>`}).join('')}
  ${nx?'':'<div class="good">Маршрут пройден. Сдайте кассу и выгрузите возвраты на складе.</div>'}`;}
 function dVan(){
  const t=myTrip();if(!t)return '<p class="empty">Маршрута нет.</p>';const st=stock(),V=myRun();const need={},rv={};
@@ -612,7 +645,7 @@ function drawSheet(){
 function stDel(ro,c){
  const st=stock(draft),o=cur.s.o||{};const ids=[...new Set([...Object.keys(o),...Object.keys(draft.del)])];
  const ph=String(c.ph||'');
- return `<div class="lnk"><a href="https://2gis.kz/search/${encodeURIComponent(c.a||c.n||'')}" target="_blank" rel="noopener">На карте 2ГИС</a>${ph?`<a href="tel:${esc(ph.replace(/[^+\d]/g,''))}">${esc(ph)}</a>`:''}</div>
+ return `<div class="lnk"><button data-go="${esc(cur.c)}">Поехать / карта</button>${ph?`<a href="tel:${esc(ph.replace(/[^+\d]/g,''))}">${esc(ph)}</a>`:''}</div>
  ${ids.map(k=>{const q=draft.del[k]||0,oq=o[k]||0;return `<div class="line"><div><b>${esc(pname(k))}</b><div class="m">${fmt(price(k,draft))} · заказ ${oq}${ro?'':' · в машине '+(st[k]||0)}${q!==oq?` · <span class="tag">${q>oq?'+':''}${q-oq}</span>`:''}</div></div>${ro?`<div class="amt">${q} шт</div>`:`<div class="qty"><button data-q="${esc(k)}|-1" aria-label="Меньше">−</button><span>${q}</span><button data-q="${esc(k)}|1" aria-label="Больше" ${(st[k]||0)<=0?'disabled':''}>+</button></div>`}</div>`}).join('')||'<p class="empty">Заказа нет.</p>'}
  ${ro?'':`<div class="f" style="margin-top:12px"><label for="addSale">Допродажа с борта</label><select id="addSale"><option value="">Добавить товар из машины…</option>${prods().filter(p=>!ids.includes(p.id)&&(st[p.id]||0)>0).map(p=>`<option value="${esc(p.id)}">${esc(p.n)} · ${st[p.id]} шт</option>`).join('')}</select></div>`}
  <div class="tot" style="margin-top:12px"><span>Отгрузка</span><b>${fmt(sumQ(draft.del,draft))}</b></div>`;}
@@ -645,7 +678,8 @@ function readPay(){if(draft.done)return;const d=due(draft);
  const el=$('amt');if(!el)return;const got=Math.max(0,num(el.value));draft.pay={cash:payM==='cash'?got:0,card:payM==='card'?got:0,debt:Math.max(0,d-got)};}
 let flushing=false;
 async function flush(){
- if(flushing||!db)return;let q=queue();if(!q.length)return;flushing=true;
+ if(flushing||!db)return;let q=queue();const gq=LS.get('reys.geoq',[]);if(!q.length&&!gq.length)return;flushing=true;
+ for(const x of gq){try{if(String(x.trip).endsWith('_office')){await db.doc('clients/'+x.c).update({g:x.g})}else{const ref=db.doc('runs/'+x.trip);const s=await ref.get();if(s.exists)await ref.update({g:{[x.c]:x.g}});else{const pl=planFor(x.trip.slice(0,10),x.trip.slice(11));await ref.set({date:x.trip.slice(0,10),staff:x.trip.slice(11),stops:pl?.stops||[],load:pl?.load||{},v:{},g:{[x.c]:x.g}})}}LS.set('reys.geoq',LS.get('reys.geoq',[]).filter(y=>!(y.c===x.c&&y.g[2]===x.g[2])))}catch(e){break}}
  for(const x of q){try{const ref=db.doc('runs/'+x.trip);const s=await ref.get();if(!s.exists){const pl=planFor(x.trip.slice(0,10),x.trip.slice(11));await ref.set({date:x.trip.slice(0,10),staff:x.trip.slice(11),stops:pl?.stops||[],load:pl?.load||{}})}try{await db.doc('visits/'+x.trip+'_'+x.c).set({trip:x.trip,c:x.c,date:x.trip.slice(0,10),staff:x.trip.slice(11),...x.v})}catch(e2){if(e2&&e2.code==='invalid_argument')await ref.update({v:{[x.c]:x.v}});else throw e2}LS.set('reys.queue',queue().filter(y=>!(y.trip===x.trip&&y.c===x.c)))}catch(e){break}}
  flushing=false;render();}
 function finish(){
@@ -674,7 +708,7 @@ document.addEventListener('click',async e=>{
  if(ds.delstaff){delStaff(ds.delstaff);return}if(ds.es){editStaff(ds.es);return}if(a==='addstaff'){editStaff(null);return}
  if(ds.pay){payModal(ds.pay);return}
  if(a.startsWith('import|')){importModal(a.slice(7));return}
- if(a==='bkdown'){const out={};const M={products:D.P,clients:D.C,staff:D.S,trips:D.T,runs:RR,visits:VV,closes:D.Z,pays:D.Y,routes:D.Q};for(const[c,o]of Object.entries(M))for(const x of Object.values(o))out[c+'/'+x.id]=clean(x);out['cfg/main']={cur:D.cfg.cur,exLimit:D.cfg.exLimit,reasons:D.cfg.reasons,sig:D.cfg.sig??DEF.sig};const dl=await claude.use('downloads').catch(()=>null);if(!dl){toast('Скачивание недоступно в этом окне');return}let ok=false;try{await dl.save({filename:'Рейс копия '+today+'.json',data:JSON.stringify(out)});ok=true}catch(x){if(x?.code!=='declined')toast('Не удалось скачать копию')}if(ok){toast('Копия скачана');try{await put('cfg/main',{cur:D.cfg.cur,exLimit:num(D.cfg.exLimit)||15,reasons:D.cfg.reasons||DEF.reasons,bk:today,sig:D.cfg.sig??DEF.sig})}catch(x){}}return}
+ if(a==='bkdown'){const out={};const M={products:D.P,clients:D.C,staff:D.S,trips:D.T,runs:RR,visits:VV,closes:D.Z,pays:D.Y,routes:D.Q};for(const[c,o]of Object.entries(M))for(const x of Object.values(o))out[c+'/'+x.id]=clean(x);out['cfg/main']={cur:D.cfg.cur,exLimit:D.cfg.exLimit,reasons:D.cfg.reasons,city:D.cfg.city||'',sig:D.cfg.sig??DEF.sig};const dl=await claude.use('downloads').catch(()=>null);if(!dl){toast('Скачивание недоступно в этом окне');return}let ok=false;try{await dl.save({filename:'Рейс копия '+today+'.json',data:JSON.stringify(out)});ok=true}catch(x){if(x?.code!=='declined')toast('Не удалось скачать копию')}if(ok){toast('Копия скачана');try{await put('cfg/main',{cur:D.cfg.cur,exLimit:num(D.cfg.exLimit)||15,reasons:D.cfg.reasons||DEF.reasons,bk:today,sig:D.cfg.sig??DEF.sig})}catch(x){}}return}
  if(a==='bkup'){$('bf').click();return}
  if(a==='xlsx'){xlsxExport();return}if(a==='xtpl'){xlsxTemplate();return}if(a==='ximp'){$('xf').click();return}if(ds.per){[rFrom,rTo]=ds.per.split('|');jLimit=300;draw();return}if(ds.jv){jView=ds.jv;jSort={k:'date',d:-1};jLimit=300;draw();return}if(ds.sort){jSort={k:ds.sort,d:jSort.k===ds.sort?-jSort.d:1};draw();return}if(a==='jmore'){jLimit+=300;draw();return}
  if(ds.mv){const[i,d]=ds.mv.split('|').map(Number);const j=i+d;if(j<0||j>=ed.stops.length)return;[ed.stops[i],ed.stops[j]]=[ed.stops[j],ed.stops[i]];ed.dirty=true;draw();return}
@@ -693,8 +727,10 @@ document.addEventListener('click',async e=>{
  if(a==='savetpl'){const n=($('tN')?.value||ed.n||'').trim();if(!n){toast('Введите название маршрута');return}ed.n=n;ed.staff=$('tS')?.value||ed.staff;ed.reserve=num($('resv')?.value??ed.reserve);
   const{id,kind,isNew,dirty,...r}=ed;r.from=r.from&&!isNew?r.from:today;try{await put('routes/'+id,clean(r));ed.isNew=false;ed.dirty=false;toast('Маршрут сохранён. Он будет появляться у экспедитора каждый выбранный день');draw()}catch(x){}return}
  if(a==='deltpl'){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Точно удалить? Нажмите ещё раз';return}try{await del('routes/'+ed.id);ed=null;toast('Маршрут удалён');draw()}catch(x){}return}
- if(a==='savecfg'){try{await put('cfg/main',{cur:$('sCur').value.trim()||'₸',exLimit:num($('sEx').value)||15,reasons:$('sR').value.split(',').map(x=>x.trim()).filter(Boolean),bk:D.cfg.bk||'',sig:$('sSig').value.trim(),sheet:(()=>{const u=$('sSheet').value.trim();return sheetOk(u)?u:''})()});toast(($('sSheet').value.trim()&&!sheetOk($('sSheet').value.trim()))?'Сохранено, но ссылка на таблицу не принята: нужна ссылка docs.google.com/spreadsheets':'Сохранено')}catch(x){}return}
+ if(a==='savecfg'){try{await put('cfg/main',{cur:$('sCur').value.trim()||'₸',exLimit:num($('sEx').value)||15,reasons:$('sR').value.split(',').map(x=>x.trim()).filter(Boolean),city:$('sCity').value.trim(),bk:D.cfg.bk||'',sig:$('sSig').value.trim(),sheet:(()=>{const u=$('sSheet').value.trim();return sheetOk(u)?u:''})()});toast(($('sSheet').value.trim()&&!sheetOk($('sSheet').value.trim()))?'Сохранено, но ссылка на таблицу не принята: нужна ссылка docs.google.com/spreadsheets':'Сохранено')}catch(x){}return}
  if(a==='clearsample'){let n=0;for(const[col,o]of[['routes',D.Q],['runs',RR],['visits',VV],['closes',D.Z],['trips',D.T],['pays',D.Y],['clients',D.C],['products',D.P],['staff',D.S]])for(const x of Object.values(o))if(x.sample){try{await del(col+'/'+x.id);n++}catch(e){}}ed=null;toast('Удалено записей: '+n);return}
+ if(ds.go){e.preventDefault();navModal(ds.go);return}
+ if(ds.geo){saveGeo(ds.geo);return}
  if(ds.open){openStop(ds.open);return}
  if(!draft)return;
  if(step===2&&!draft.done&&(ds.step||a==='nextstep'))readPay();
