@@ -286,7 +286,7 @@ function tplFor(date,staff){
  if(!rs.length)return null;const seen=new Set(),stops=[];
  for(const r of rs)for(const x of r.stops||[])if(isOpen(x.c)&&!seen.has(x.c)){seen.add(x.c);stops.push({c:x.c,o:{...(x.o||{})}})}
  if(!stops.length)return null;const rv=rs[0].reserve??10;return{stops,load:autoLoad(stops,rv),reserve:rv,names:rs.map(r=>r.n)}}
-function planFor(date,staff){const id=date+'_'+staff;if(D.T[id])return D.T[id];const r=D.R[id];if(r?.stops)return{id,date,staff,stops:r.stops,load:r.load||{},fromRun:true};
+function planFor(date,staff){const id=date+'_'+staff;const r=D.R[id];if(D.T[id])return r?.loadFix&&r.load?{...D.T[id],load:r.load}:D.T[id];if(r?.stops)return{id,date,staff,stops:r.stops,load:r.load||{},fromRun:true};
  const t=tplFor(date,staff);return t?{id,date,staff,...t,virtual:true}:null}
 function tripsIn(a,b,st){const m={};
  for(const t of Object.values(D.T))if(t.date>=a&&t.date<=b&&(!st||t.staff===st))m[t.id]=t;
@@ -667,13 +667,19 @@ function dRoute(){
   return `<div class="stopw"><button class="stop ${dn?'done':s===nx?'next':''}" data-open="${esc(s.c)}"><span class="num">${dn?'✓':i+1}</span><span><b>${esc(c.n||'Клиент')}</b><span class="m">${esc(c.a||'')}</span></span><span>${right}</span></button>${dn?'':`<button class="go" data-go="${esc(s.c)}" aria-label="Поехать: ${esc(c.n||'')}"><svg viewBox="0 0 24 24"><path d="M3 11l18-8-8 18-2-8z"/></svg>Поехать</button>`}</div>`}).join('')}
  ${nx?'':'<div class="good">Маршрут пройден. Сдайте кассу и выгрузите возвраты на складе.</div>'}`;}
 function dVan(){
- const t=myTrip();if(!t)return '<p class="empty">Маршрута нет.</p>';const st=stock(),V=myRun();const need={},rv={};
- for(const s of t.stops||[])if(!V[s.c]?.done)for(const[k,q]of Object.entries(s.o||{}))need[k]=(need[k]||0)+q;
- for(const v of Object.values(V))if(v.done)for(const r of v.ret||[])rv[r.p+'|'+r.r]=(rv[r.p+'|'+r.r]||0)+r.q;
- const ids=[...new Set([...Object.keys(t.load||{}),...Object.keys(need)])];
- return `<h2>Товар в машине</h2>${ids.map(p=>{const short=(need[p]||0)>(st[p]||0);return `<div class="line"><div><b>${esc(pname(p))}</b><div class="m">Загружено ${t.load?.[p]||0} · нужно ещё ${need[p]||0}</div></div><div class="amt">${st[p]||0} шт${short?'<br><span class="tag">не хватит</span>':''}</div></div>`}).join('')||'<p class="empty">Загрузка не указана.</p>'}
+ const t=myTrip();if(!t)return '<p class="empty">Маршрута нет.</p>';const st=stock(),V=myRun();const need={},rv={},sold={},exq={};
+ for(const sp of t.stops||[])if(!V[sp.c]?.done)for(const[k,q]of Object.entries(sp.o||{}))need[k]=(need[k]||0)+num(q);
+ for(const v of Object.values(V))if(v.done){for(const[k,q]of Object.entries(v.del||{}))sold[k]=(sold[k]||0)+num(q);for(const r of v.ret||[]){rv[r.p+'|'+r.r]=(rv[r.p+'|'+r.r]||0)+r.q;if(r.k==='обмен')exq[r.p]=(exq[r.p]||0)+num(r.q)}}
+ const ids=[...new Set([...Object.keys(t.load||{}),...Object.keys(need),...Object.keys(sold),...Object.keys(exq)])].filter(p=>D.P[p]||t.load?.[p]);
+ const fix=D.R[t.id]?.loadFix;
+ return `<div class="bar0" style="margin:0 0 6px"><h2 style="margin:0;flex:1">Товар в машине</h2><button class="ib" data-act="vanload">Изменить загрузку</button></div>
+ <p class="m" style="margin:0 0 8px">${fix?'Загрузка указана экспедитором.':'Загрузка рассчитана по заказам с запасом. Если утром загрузили другое количество — нажмите «Изменить загрузку».'}</p>
+ ${ids.map(p=>{const left=st[p]||0,short=(need[p]||0)>left;return `<div class="line"><div><b>${esc(pname(p))}</b><div class="m">Загружено ${t.load?.[p]||0} · отгружено ${sold[p]||0}${exq[p]?` · на обмен ${exq[p]}`:''} · нужно ещё ${need[p]||0}</div></div><div class="amt"><span class="${left<0?'bad':''}">${left} шт</span>${left<0?'<br><span class="tag">больше, чем загружено</span>':short?'<br><span class="tag">не хватит</span>':''}</div></div>`}).join('')||'<p class="empty">Загрузка не указана.</p>'}
  <h3>Возвраты и обмены в кузове</h3>${Object.entries(rv).map(([k,q])=>{const[p,r]=k.split('|');return `<div class="line"><div><b>${esc(pname(p))}</b><div class="m">${esc(r)}</div></div><div class="amt">${q} шт</div></div>`}).join('')||'<p class="empty">Пока нет.</p>'}
- <p class="note">Возвраты сдаются на склад отдельно, чтобы не смешивать брак с годным товаром.</p>`;}
+ <p class="note">Остаток = загружено − отгружено − отдано на обмен. Забранный брак лежит отдельно и в остаток не входит.</p>`;}
+function vanLoadModal(){const t=myTrip();if(!t)return;const L=t.load||{};
+ modal('Сколько загрузили утром',prods().map(p=>({k:'L_'+p.id,l:p.n,v:L[p.id]||0,t:'number'})),async o=>{const load={};for(const p of prods()){const q=Math.max(0,Math.round(num(o['L_'+p.id])));if(q)load[p.id]=q}
+  const ref=db.doc('runs/'+t.id);try{const s0=await ref.get();if(s0.exists)await ref.update({load,loadFix:true});else await ref.set({date:t.date,staff:t.staff,stops:t.stops||[],load,loadFix:true})}catch(e){toast('Не удалось сохранить, проверьте связь');throw e}toast('Загрузка сохранена')},'<div class="m">Укажите, сколько штук фактически положили в машину. Остаток пересчитается.</div>')}
 function dCash(){
  const t=myTrip();if(!t)return '<p class="empty">Маршрута нет.</p>';const V=myRun(),k=dCalc();
  return `<h2>Касса</h2><div class="tiles" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div class="tile"><small>Наличные</small><b>${fmt(k.cash)}</b></div><div class="tile"><small>Переводы</small><b>${fmt(k.card)}</b></div><div class="tile"><small>Новые долги</small><b>${fmt(k.debtNew)}</b></div><div class="tile"><small>Сбор денег</small><b>${p1(pct(k.paid,k.owed))}</b></div></div>
@@ -685,7 +691,7 @@ function dKpi(){const k=dCalc();if(!k)return '<p class="empty">Маршрута 
  return `<h2>Мои показатели за день</h2>${kRow('Выполнение плана',pct(k.sold,k.plan),100,false,`${fmt(k.sold)} из ${fmt(k.plan)}`)}${kRow('Пройдено точек',pct(k.done,k.stops),100,false,`${k.done} из ${k.stops}`)}${kRow('Точность по заказу',pct(k.hit,k.ordered),98,false,'отгружено ровно по заявке')}${kRow('Сбор денег',pct(k.paid,k.owed),95,false,`${fmt(k.paid)} из ${fmt(k.owed)}`)}${kRow('Обмены и возвраты',pct(k.ex,k.sold),num(D.cfg.exLimit)||15,true,`${fmt(k.ex)} от отгрузки`)}<p class="note">Эти показатели идут в расчёт премии.</p>`;}
 function openStop(c){
  const t=myTrip();if(!t)return;cur={t,s:(t.stops||[]).find(x=>x.c===c)||{c,o:{}},c};const v=myRun()[c];
- if(v){draft=JSON.parse(JSON.stringify(v))}else{draft={del:{...(cur.s.o||{})},ret:[],pay:{cash:0,card:0,debt:0},signed:false,done:false};const st=stock();for(const k in draft.del)if((st[k]||0)<draft.del[k])draft.del[k]=Math.max(0,st[k]||0);}
+ if(v){draft=JSON.parse(JSON.stringify(v))}else{draft={del:{...(cur.s.o||{})},ret:[],pay:{cash:0,card:0,debt:0},signed:false,done:false};}
  step=v?.done?3:0;payM='cash';addP=prods()[0]?.id;addR=(D.cfg.reasons||DEF.reasons)[0];addQ=1;drawSheet();$('sheet').classList.add('open');}
 function closeSheet(){$('sheet').classList.remove('open');cur=null;draft=null;render()}
 function drawSheet(){
@@ -699,8 +705,8 @@ function stDel(ro,c){
  const st=stock(draft),o=cur.s.o||{};const ids=[...new Set([...Object.keys(o),...Object.keys(draft.del)])];
  const ph=String(c.ph||'');
  return `<div class="lnk"><button data-go="${esc(cur.c)}">Поехать / карта</button>${ph?`<a href="tel:${esc(ph.replace(/[^+\d]/g,''))}">${esc(ph)}</a>`:''}</div>
- ${ids.map(k=>{const q=draft.del[k]||0,oq=o[k]||0;return `<div class="line"><div><b>${esc(pname(k))}</b><div class="m">${fmt(price(k,draft))} · заказ ${oq}${ro?'':' · в машине '+(st[k]||0)}${q!==oq?` · <span class="tag">${q>oq?'+':''}${q-oq}</span>`:''}</div></div>${ro?`<div class="amt">${q} шт</div>`:`<div class="qty"><button data-q="${esc(k)}|-1" aria-label="Меньше">−</button><span>${q}</span><button data-q="${esc(k)}|1" aria-label="Больше" ${(st[k]||0)<=0?'disabled':''}>+</button></div>`}</div>`}).join('')||'<p class="empty">Заказа нет.</p>'}
- ${ro?'':`<div class="f" style="margin-top:12px"><label for="addSale">Допродажа с борта</label><select id="addSale"><option value="">Добавить товар из машины…</option>${prods().filter(p=>!ids.includes(p.id)&&(st[p.id]||0)>0).map(p=>`<option value="${esc(p.id)}">${esc(p.n)} · ${st[p.id]} шт</option>`).join('')}</select></div>`}
+ ${ids.map(k=>{const q=draft.del[k]||0,oq=o[k]||0;return `<div class="line"><div><b>${esc(pname(k))}</b><div class="m">${fmt(price(k,draft))} · заказ ${oq}${ro?'':` · в машине <span class="${(st[k]||0)<0?'bad':''}">${st[k]||0}</span>`}${q!==oq?` · <span class="tag">${q>oq?'+':''}${q-oq}</span>`:''}</div></div>${ro?`<div class="amt">${q} шт</div>`:`<div class="qty"><button data-q="${esc(k)}|-1" aria-label="Меньше">−</button><span>${q}</span><button data-q="${esc(k)}|1" aria-label="Больше">+</button></div>`}</div>`}).join('')||'<p class="empty">Заказа нет.</p>'}
+ ${ro?'':`<div class="f" style="margin-top:12px"><label for="addSale">Допродажа с борта</label><select id="addSale"><option value="">Добавить товар из машины…</option>${prods().filter(p=>!ids.includes(p.id)).map(p=>`<option value="${esc(p.id)}">${esc(p.n)} · в машине ${st[p.id]||0} шт</option>`).join('')}</select></div>`}
  <div class="tot" style="margin-top:12px"><span>Отгрузка</span><b>${fmt(sumQ(draft.del,draft))}</b></div>`;}
 function stRet(ro){
  const ex=pct(retSum(draft.ret,null,draft),sumQ(draft.del,draft)),lim=num(D.cfg.exLimit)||15;
@@ -767,6 +773,7 @@ document.addEventListener('click',async e=>{
  if(a.startsWith('import|')){importModal(a.slice(7));return}
  if(a==='bkdown'){const out={};const M={products:D.P,clients:D.C,staff:D.S,trips:D.T,runs:RR,visits:VV,closes:D.Z,pays:D.Y,routes:D.Q};for(const[c,o]of Object.entries(M))for(const x of Object.values(o))out[c+'/'+x.id]=clean(x);out['cfg/main']=clean(D.cfg);const dl=await claude.use('downloads').catch(()=>null);if(!dl){toast('Скачивание недоступно в этом окне');return}let ok=false;try{await dl.save({filename:'Рейс копия '+today+'.json',data:JSON.stringify(out)});ok=true}catch(x){if(x?.code!=='declined')toast('Не удалось скачать копию')}if(ok){toast('Копия скачана');try{await put('cfg/main',{...clean(D.cfg),bk:today})}catch(x){}}return}
  if(a==='bkup'){$('bf').click();return}
+ if(a==='vanload'){vanLoadModal();return}
  if(a==='rcpt'){readPay&&!draft.done&&readPay();getLogo();setTimeout(()=>showRcpt(rcptData(),true),logoImg||!D.cfg.logo?0:200);return}
  if(a==='rcclose'){b.closest('.rcov')?.remove();return}
  if(a==='logo'){$('logoF').click();return}
@@ -803,11 +810,11 @@ document.addEventListener('click',async e=>{
  if(ds.step){step=+ds.step;drawSheet();return}
  if(a==='nextstep'){step++;drawSheet();$('sbody').scrollTop=0;return}
  if(a==='finish'){finish();return}
- if(ds.q){const[k,d]=ds.q.split('|');const st=stock(draft);if(+d>0&&(st[k]||0)<=0)return;draft.del[k]=Math.max(0,(draft.del[k]||0)+(+d));drawSheet();return}
+ if(ds.q){const[k,d]=ds.q.split('|');const st=stock(draft);if(+d>0&&(st[k]||0)<=0)toast('По учёту этого товара в машине нет. Если он есть — поправьте загрузку во вкладке «Машина»');draft.del[k]=Math.max(0,(draft.del[k]||0)+(+d));drawSheet();return}
  if(ds.aq){addQ=Math.max(1,addQ+(+ds.aq));drawSheet();return}
  if(ds.k){addK=ds.k;drawSheet();return}
  if(ds.r){addR=ds.r;drawSheet();return}
- if(a==='addret'){addP=$('rp').value;if(!addP)return;if(addK==='обмен'&&(stock(draft)[addP]||0)<addQ){toast('В машине не хватает товара для замены');return}draft.ret.push({p:addP,q:addQ,r:addR,k:addK});addQ=1;drawSheet();return}
+ if(a==='addret'){addP=$('rp').value;if(!addP)return;if(addK==='обмен'&&(stock(draft)[addP]||0)<addQ)toast('По учёту в машине меньше, чем нужно для замены. Обмен записан; проверьте загрузку во вкладке «Машина»');draft.ret.push({p:addP,q:addQ,r:addR,k:addK});addQ=1;drawSheet();return}
  if(ds.delr){draft.ret.splice(+ds.delr,1);drawSheet();return}
  if(ds.pm){payM=ds.pm;drawSheet();return}
  if(ds.fill){const el=$('amt');if(el)el.value=ds.fill;return}
