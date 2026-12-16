@@ -123,6 +123,9 @@ td input.q{width:64px;min-height:38px;text-align:right;padding:0 6px}
 .amt{font-weight:700;white-space:nowrap;text-align:right;font-size:15px}
 .line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 .qty{display:flex;align-items:center;gap:4px}
+.gt{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.gt>div{background:var(--card);border-radius:12px;padding:6px 8px}.gt small{display:block;font-size:12px;color:var(--mute,#5b6070);margin-bottom:4px;font-weight:600}
+.gt .qty{justify-content:space-between}.gt .qty button{width:40px;height:40px}.qn{width:52px;height:40px;text-align:center;font:inherit;font-weight:700;font-size:18px;border:1px solid var(--line);border-radius:10px;background:var(--app);color:inherit;padding:0}
+.gt .tk{background:#fff4ee}.exl{font-size:13px;margin-top:6px}.gline{display:block;padding:12px 0;border-bottom:1px solid var(--line)}
 .qty button{width:42px;height:42px;border-radius:12px;border:1px solid var(--line);background:var(--app);font-size:20px}
 .qty span{width:34px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
 .sheet{position:fixed;inset:0;background:var(--app);z-index:10;transform:translateY(100%);transition:transform .25s ease;visibility:hidden}
@@ -344,7 +347,7 @@ function shortTable(){const m={};
  return `<h3>Недостачи и излишки по закрытым рейсам</h3><div class="scroll"><table><thead><tr><th>Экспедитор</th><th class="n">Рейсов закрыто</th><th class="n">Касса</th><th class="n">Товар</th></tr></thead><tbody>${rows.map(([s,a])=>`<tr><td><b>${esc(D.S[s]?.n||'—')}</b></td><td class="n">${a.n}</td><td class="n ${a.cash>0?'bad':''}">${fmt(a.cash)}</td><td class="n ${a.stock>0?'bad':''}">${fmt(a.stock)}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">За период рейсы не закрывались.</td></tr>'}</tbody></table></div><p class="note">Плюс — недостача, минус — излишек. Рейс закрывается на вкладке «Сегодня».</p>`}
 function closeTrip(staff){
  const t=planFor(oDate,staff);if(!t){toast('На этот день маршрута нет');return}
- const e=tripExp(t),z=D.Z[t.id]||{},ids=[...new Set([...Object.keys(e.left),...Object.keys(e.ret)])];
+ const e=tripExp(t),z0=D.Z[t.id]||{},hd=D.R[t.id]?.hand,z=D.Z[t.id]?z0:hd?{cashGot:hd.cash,left:hd.left,ret:hd.bad}:{},ids=[...new Set([...Object.keys(e.left),...Object.keys(e.ret)])];
  const f=[{k:'cash',l:'Сдано наличными, '+D.cfg.cur+' · по визитам '+fmt(e.cash),v:z.cashGot??'',ph:String(Math.round(e.cash)),t:'number'}];
  for(const p of ids)f.push({k:'l_'+p,l:pname(p)+': годного осталось в машине, шт · по расчёту '+(e.left[p]||0),v:z.left?.[p]??'',ph:String(e.left[p]||0),t:'number'});
  for(const p of ids)if(e.ret[p])f.push({k:'x_'+p,l:pname(p)+': возвраты и обмены сданы, шт · по актам '+e.ret[p],v:z.ret?.[p]??'',ph:String(e.ret[p]),t:'number'});
@@ -353,7 +356,7 @@ function closeTrip(staff){
   const need=f.filter(x=>x.t==='number').some(x=>o[x.k]==='');if(need){toast('Заполните все числа (можно 0)');throw 0}
   const left={},ret={};for(const p of ids){left[p]=Math.round(num(o['l_'+p]));if(e.ret[p])ret[p]=Math.round(num(o['x_'+p]))}
   await put('closes/'+t.id,{trip:t.id,date:oDate,staff,cashExp:Math.round(e.cash),cashGot:Math.round(num(o.cash)),expLeft:e.left,left,expRet:e.ret,ret,note:o.note,at:today+' '+hm()});
-  toast('Рейс закрыт')},'<div class="m">Введите то, что реально сдано. Подсказка в поле — расчётное значение. Приложение покажет недостачу или излишек по деньгам и по товару.</div>')}
+  toast('Рейс закрыт')},(hd&&!D.Z[t.id]?`<div class="good">Экспедитор сдал машину в ${esc(hd.at||'')}: его цифры уже подставлены, проверьте.</div>`:'')+'<div class="m">Введите то, что реально сдано. Подсказка в поле — расчётное значение. Приложение покажет недостачу или излишек по деньгам и по товару.</div>')}
 /* office correction of a closed visit */
 function editVisit(key){
  const[trip,c]=key.split('|'),id=trip+'_'+c,run=D.R[trip],v=run?.v?.[c];
@@ -676,7 +679,25 @@ function dVan(){
  <p class="m" style="margin:0 0 8px">${fix?'Загрузка указана экспедитором.':'Загрузка рассчитана по заказам с запасом. Если утром загрузили другое количество — нажмите «Изменить загрузку».'}</p>
  ${ids.map(p=>{const left=st[p]||0,short=(need[p]||0)>left;return `<div class="line"><div><b>${esc(pname(p))}</b><div class="m">Загружено ${t.load?.[p]||0} · отгружено ${sold[p]||0}${exq[p]?` · на обмен ${exq[p]}`:''} · нужно ещё ${need[p]||0}</div></div><div class="amt"><span class="${left<0?'bad':''}">${left} шт</span>${left<0?'<br><span class="tag">больше, чем загружено</span>':short?'<br><span class="tag">не хватит</span>':''}</div></div>`}).join('')||'<p class="empty">Загрузка не указана.</p>'}
  <h3>Возвраты и обмены в кузове</h3>${Object.entries(rv).map(([k,q])=>{const[p,r]=k.split('|');return `<div class="line"><div><b>${esc(pname(p))}</b><div class="m">${esc(r)}</div></div><div class="amt">${q} шт</div></div>`}).join('')||'<p class="empty">Пока нет.</p>'}
+ ${handBox(t)}
  <p class="note">Остаток = загружено − отгружено − отдано на обмен. Забранный брак лежит отдельно и в остаток не входит.</p>`;}
+function handExp(t){const e=tripExp(t);return e}
+function handBox(t){const h=D.R[t.id]?.hand,e=handExp(t);
+ if(!h)return `<div class="box" style="margin-top:14px"><b>Конец дня</b><br><span style="font-size:14px">Вернулись на склад? Пересчитайте свежий товар и брак в машине и сдайте машину — приложение сразу покажет расхождения.</span><button class="btn w" style="margin-top:10px" data-act="handover">Сдать машину</button></div>`;
+ const rows=[];let bad=0;
+ for(const p of new Set([...Object.keys(e.left),...Object.keys(e.ret),...Object.keys(h.left||{}),...Object.keys(h.bad||{})])){const dl=num(h.left?.[p])-(e.left[p]||0),db=num(h.bad?.[p])-(e.ret[p]||0);if(dl||db){bad++;rows.push(`<div class="line"><div><b>${esc(pname(p))}</b><div class="m">${dl?`свежий: ${dl>0?'лишние':'не хватает'} ${Math.abs(dl)} шт`:''}${dl&&db?' · ':''}${db?`брак: ${db>0?'лишние':'не хватает'} ${Math.abs(db)} шт`:''}</div></div></div>`)}}
+ const dc=num(h.cash)-Math.round(e.cash);
+ return `<div class="box" style="margin-top:14px"><b>Машина сдана в ${esc(h.at||'')}</b>${bad||dc?`<div class="warn" style="margin-top:8px">Есть расхождения${dc?`. Наличные: ${dc>0?'лишние':'не хватает'} ${fmt(Math.abs(dc))}`:''}</div>${rows.join('')}`:'<div class="good" style="margin-top:8px">Всё сошлось: товар, брак и наличные.</div>'}<button class="ib" data-act="handover">Пересчитать заново</button></div>`}
+function handModal(){const t=myTrip();if(!t)return;const e=handExp(t),h=D.R[t.id]?.hand||{};
+ const ids=[...new Set([...Object.keys(t.load||{}),...Object.keys(e.left),...Object.keys(e.ret)])].filter(p=>D.P[p]);const f=[];
+ for(const p of ids)f.push({k:'l_'+p,l:pname(p)+' — свежего в машине, шт (по учёту '+(e.left[p]||0)+')',v:h.left?.[p]??'',t:'number'});
+ for(const p of ids)if(e.ret[p])f.push({k:'b_'+p,l:pname(p)+' — брака сдаю, шт (по учёту '+e.ret[p]+')',v:h.bad?.[p]??'',t:'number'});
+ f.push({k:'cash',l:'Наличные сдаю, '+(D.cfg.cur||'₸')+' (по визитам '+fmt(e.cash)+')',v:h.cash??'',t:'number'});
+ modal('Сдать машину',f,async o=>{if(f.some(x=>o[x.k]==='')){toast('Заполните все поля (можно 0)');throw 0}
+  const left={},bad={};for(const p of ids){left[p]=Math.round(num(o['l_'+p]));if(e.ret[p])bad[p]=Math.round(num(o['b_'+p]))}
+  const hand={at:hm(),left,bad,cash:Math.round(num(o.cash))};const ref=db.doc('runs/'+t.id);
+  try{const s0=await ref.get();if(s0.exists)await ref.update({hand});else await ref.set({date:t.date,staff:t.staff,stops:t.stops||[],load:t.load||{},hand})}catch(x){toast('Не удалось сохранить, проверьте связь');throw x}
+  toast('Машина сдана')},'<div class="m">Посчитайте руками, что лежит в машине, и впишите. Подсказка в скобках — сколько должно быть по учёту.</div>')}
 function vanLoadModal(){const t=myTrip();if(!t)return;const L=t.load||{};
  modal('Сколько загрузили утром',prods().map(p=>({k:'L_'+p.id,l:p.n,v:L[p.id]||0,t:'number'})),async o=>{const load={};for(const p of prods()){const q=Math.max(0,Math.round(num(o['L_'+p.id])));if(q)load[p.id]=q}
   const ref=db.doc('runs/'+t.id);try{const s0=await ref.get();if(s0.exists)await ref.update({load,loadFix:true});else await ref.set({date:t.date,staff:t.staff,stops:t.stops||[],load,loadFix:true})}catch(e){toast('Не удалось сохранить, проверьте связь');throw e}toast('Загрузка сохранена')},'<div class="m">Укажите, сколько штук фактически положили в машину. Остаток пересчитается.</div>')}
@@ -691,23 +712,38 @@ function dKpi(){const k=dCalc();if(!k)return '<p class="empty">Маршрута 
  return `<h2>Мои показатели за день</h2>${kRow('Выполнение плана',pct(k.sold,k.plan),100,false,`${fmt(k.sold)} из ${fmt(k.plan)}`)}${kRow('Пройдено точек',pct(k.done,k.stops),100,false,`${k.done} из ${k.stops}`)}${kRow('Точность по заказу',pct(k.hit,k.ordered),98,false,'отгружено ровно по заявке')}${kRow('Сбор денег',pct(k.paid,k.owed),95,false,`${fmt(k.paid)} из ${fmt(k.owed)}`)}${kRow('Обмены и возвраты',pct(k.ex,k.sold),num(D.cfg.exLimit)||15,true,`${fmt(k.ex)} от отгрузки`)}<p class="note">Эти показатели идут в расчёт премии.</p>`;}
 function openStop(c){
  const t=myTrip();if(!t)return;cur={t,s:(t.stops||[]).find(x=>x.c===c)||{c,o:{}},c};const v=myRun()[c];
- if(v){draft=JSON.parse(JSON.stringify(v))}else{draft={del:{...(cur.s.o||{})},ret:[],pay:{cash:0,card:0,debt:0},signed:false,done:false};}
+ if(v){draft=exInit(JSON.parse(JSON.stringify(v)))}else{draft=exSync({g:{...(cur.s.o||{})},t:{},rr:defR(),del:{},ret:[],pay:{cash:0,card:0,debt:0},signed:false,done:false})}
  step=v?.done?3:0;payM='cash';addP=prods()[0]?.id;addR=(D.cfg.reasons||DEF.reasons)[0];addQ=1;drawSheet();$('sheet').classList.add('open');}
 function closeSheet(){$('sheet').classList.remove('open');cur=null;draft=null;render()}
 function drawSheet(){
  const c=D.C[cur.c]||{},ro=!!draft.done,d=due(draft),d0=debtOf(cur.c);
  const body=[stDel,stRet,stPay,stEnd][step](ro,c);
  $('sheet').innerHTML=`<div class="sin"><div class="sh"><button class="back" data-act="sclose">← Маршрут</button><h2 style="margin:0">${esc(c.n||'')}</h2><div class="m">${esc(c.a||'')}${d0>0&&!ro?` · <span class="tag">долг ${fmt(d0)}</span>`:''}</div>
- <div class="steps">${['Отгрузка','Обмен','Оплата','Итог'].map((l,i)=>`<button data-step="${i}" class="${step===i?'on':''}">${l}</button>`).join('')}</div></div>
+ <div class="steps">${[['Товар',0],['Оплата',2],['Итог',3]].map(([l,i])=>`<button data-step="${i}" class="${step===i?'on':''}">${l}</button>`).join('')}</div></div>
  <div class="sbody" id="sbody">${body}</div>
- <div class="foot"><div class="tot"><span>К оплате за визит</span><b>${fmt(d)}</b></div><button class="btn w" data-act="${step<3?'nextstep':ro?'sclose':'finish'}">${['Дальше: обмен','Дальше: оплата','Дальше: итог',ro?'Закрыть':'Завершить визит'][step]}</button></div></div>`;if(step===3&&!draft.done)initSig();}
-function stDel(ro,c){
- const st=stock(draft),o=cur.s.o||{};const ids=[...new Set([...Object.keys(o),...Object.keys(draft.del)])];
- const ph=String(c.ph||'');
+ <div class="foot"><div class="tot"><span>К оплате за визит</span><b>${fmt(d)}</b></div><button class="btn w" data-act="${step<3?'nextstep':ro?'sclose':'finish'}">${['Дальше: оплата','Дальше: оплата','Дальше: итог',ro?'Закрыть':'Завершить визит'][step]}</button></div></div>`;if(step===3&&!draft.done)initSig();}
+/* exchanges: two numbers per product — gave fresh / took back bad */
+const defR=()=>{const r=D.cfg.reasons||DEF.reasons;return r.includes('Брак')?'Брак':r[0]};
+function exInit(d){if(d.g&&d.t)return d;const g={},t={};for(const[k,q]of Object.entries(d.del||{}))g[k]=(g[k]||0)+num(q);
+ for(const r of d.ret||[]){t[r.p]=(t[r.p]||0)+num(r.q);if(r.k==='обмен')g[r.p]=(g[r.p]||0)+num(r.q)}
+ d.g=g;d.t=t;d.rr=d.rr||(d.ret||[])[0]?.r||defR();return d}
+function exSync(d){const del={},ret=[];for(const k of new Set([...Object.keys(d.g||{}),...Object.keys(d.t||{})])){const G=Math.max(0,num(d.g[k])),T=Math.max(0,num(d.t[k])),x=Math.min(G,T);
+  if(G-x)del[k]=G-x;if(x)ret.push({p:k,q:x,r:d.rr||defR(),k:'обмен'});if(T-x)ret.push({p:k,q:T-x,r:d.rr||defR(),k:'возврат'})}
+ d.del=del;d.ret=ret;return d}
+function stDel(ro,c){if(!ro)exInit(draft);else exInit(draft);
+ const st=stock(draft),o=cur.s.o||{};const ids=[...new Set([...Object.keys(o),...Object.keys(draft.g),...Object.keys(draft.t)])];
+ const ph=String(c.ph||'');const sold=sumQ(draft.del,draft),exS=retSum(draft.ret,'обмен',draft),rtS=retSum(draft.ret,'возврат',draft),lim=num(D.cfg.exLimit)||15,ex=pct(exS+rtS,sold);
+ const cnt=(kind,k,q)=>ro?`<b style="font-size:18px">${q}</b>`:`<div class="qty"><button data-${kind}="${esc(k)}|-1" aria-label="Меньше">−</button><input class="qn" inputmode="numeric" data-${kind}i="${esc(k)}" value="${q}" aria-label="${kind==='g'?'Отдал':'Забрал'}"><button data-${kind}="${esc(k)}|1" aria-label="Больше">+</button></div>`;
  return `<div class="lnk"><button data-go="${esc(cur.c)}">Поехать / карта</button>${ph?`<a href="tel:${esc(ph.replace(/[^+\d]/g,''))}">${esc(ph)}</a>`:''}</div>
- ${ids.map(k=>{const q=draft.del[k]||0,oq=o[k]||0;return `<div class="line"><div><b>${esc(pname(k))}</b><div class="m">${fmt(price(k,draft))} · заказ ${oq}${ro?'':` · в машине <span class="${(st[k]||0)<0?'bad':''}">${st[k]||0}</span>`}${q!==oq?` · <span class="tag">${q>oq?'+':''}${q-oq}</span>`:''}</div></div>${ro?`<div class="amt">${q} шт</div>`:`<div class="qty"><button data-q="${esc(k)}|-1" aria-label="Меньше">−</button><span>${q}</span><button data-q="${esc(k)}|1" aria-label="Больше">+</button></div>`}</div>`}).join('')||'<p class="empty">Заказа нет.</p>'}
- ${ro?'':`<div class="f" style="margin-top:12px"><label for="addSale">Допродажа с борта</label><select id="addSale"><option value="">Добавить товар из машины…</option>${prods().filter(p=>!ids.includes(p.id)).map(p=>`<option value="${esc(p.id)}">${esc(p.n)} · в машине ${st[p.id]||0} шт</option>`).join('')}</select></div>`}
- <div class="tot" style="margin-top:12px"><span>Отгрузка</span><b>${fmt(sumQ(draft.del,draft))}</b></div>`;}
+ ${ro?'':'<p class="m" style="margin:0 0 4px">Отдал — сколько свежего товара оставили в магазине. Забрал — сколько брака или просрочки забрали. Обмен и сумму приложение посчитает само.</p>'}
+ ${ids.map(k=>{const G=num(draft.g[k]),T=num(draft.t[k]),oq=o[k]||0,x=Math.min(G,T);
+  const ex1=T?(x?`обмен ${x}`:'')+(G-x?(x?' · ':'')+`продажа ${G-x}`:'')+(T-x?(x||G-x?' · ':'')+`<span class="bad">возврат ${T-x} (минус ${fmt((T-x)*price(k,draft))})</span>`:''):'';
+  return `<div class="gline"><b>${esc(pname(k))}</b><div class="m">${fmt(price(k,draft))} · заказ ${oq}${ro?'':` · в машине <span class="${(st[k]||0)<0?'bad':''}">${st[k]||0}</span>`}</div>
+  <div class="gt"><div><small>Отдал</small>${cnt('g',k,G)}</div><div class="tk"><small>Забрал брак</small>${cnt('t',k,T)}</div></div>${ex1?`<div class="exl">${ex1}</div>`:''}</div>`}).join('')||'<p class="empty">Заказа нет.</p>'}
+ ${ro?'':`<div class="f" style="margin-top:12px"><label for="addSale">Другой товар (допродажа или брак не из заказа)</label><select id="addSale"><option value="">Добавить товар…</option>${prods().filter(p=>!ids.includes(p.id)).map(p=>`<option value="${esc(p.id)}">${esc(p.n)} · в машине ${st[p.id]||0} шт</option>`).join('')}</select></div>`}
+ ${Object.values(draft.t).some(q=>num(q)>0)?`<div class="m" style="margin-top:10px">Причина брака</div><div class="chips">${(D.cfg.reasons||DEF.reasons).map(r=>`<button data-rr="${esc(r)}" class="${draft.rr===r?'on':''}" ${ro?'disabled':''}>${esc(r)}</button>`).join('')}</div>
+ <div class="${ex>lim?'warn':'good'}">Обмены на точке: ${p1(ex)} от продажи${ex>lim?` — выше нормы ${lim}%`:''}</div>`:''}
+ <div class="box" style="margin-top:12px"><div class="tot"><span>Продажа</span><b>${fmt(sold)}</b></div>${exS?`<div class="tot"><span>Обмен (бесплатно)</span><b>${fmt(exS)}</b></div>`:''}${rtS?`<div class="tot"><span>Возврат</span><b>−${fmt(rtS)}</b></div>`:''}</div>`;}
 function stRet(ro){
  const ex=pct(retSum(draft.ret,null,draft),sumQ(draft.del,draft)),lim=num(D.cfg.exLimit)||15;
  const list=draft.ret.map((r,i)=>`<div class="line"><div><b>${esc(pname(r.p))} · ${r.q} шт</b><div class="m">${esc(r.r)} · ${r.k==='обмен'?'заменено товаром':'минус из суммы'}</div></div>${ro?`<div class="amt">${fmt(r.q*price(r.p,draft))}</div>`:`<button class="ib bad" data-delr="${i}">Убрать</button>`}</div>`).join('');
@@ -774,6 +810,7 @@ document.addEventListener('click',async e=>{
  if(a==='bkdown'){const out={};const M={products:D.P,clients:D.C,staff:D.S,trips:D.T,runs:RR,visits:VV,closes:D.Z,pays:D.Y,routes:D.Q};for(const[c,o]of Object.entries(M))for(const x of Object.values(o))out[c+'/'+x.id]=clean(x);out['cfg/main']=clean(D.cfg);const dl=await claude.use('downloads').catch(()=>null);if(!dl){toast('Скачивание недоступно в этом окне');return}let ok=false;try{await dl.save({filename:'Рейс копия '+today+'.json',data:JSON.stringify(out)});ok=true}catch(x){if(x?.code!=='declined')toast('Не удалось скачать копию')}if(ok){toast('Копия скачана');try{await put('cfg/main',{...clean(D.cfg),bk:today})}catch(x){}}return}
  if(a==='bkup'){$('bf').click();return}
  if(a==='vanload'){vanLoadModal();return}
+ if(a==='handover'){handModal();return}
  if(a==='rcpt'){readPay&&!draft.done&&readPay();getLogo();setTimeout(()=>showRcpt(rcptData(),true),logoImg||!D.cfg.logo?0:200);return}
  if(a==='rcclose'){b.closest('.rcov')?.remove();return}
  if(a==='logo'){$('logoF').click();return}
@@ -808,9 +845,13 @@ document.addEventListener('click',async e=>{
  if(a==='sigclear'){draft.sig=[];draft.signed=false;drawSheet();return}
  if(a==='sclose'){closeSheet();return}
  if(ds.step){step=+ds.step;drawSheet();return}
- if(a==='nextstep'){step++;drawSheet();$('sbody').scrollTop=0;return}
+ if(a==='nextstep'){step=step===0?2:step+1;drawSheet();$('sbody').scrollTop=0;return}
  if(a==='finish'){finish();return}
  if(ds.q){const[k,d]=ds.q.split('|');const st=stock(draft);if(+d>0&&(st[k]||0)<=0)toast('По учёту этого товара в машине нет. Если он есть — поправьте загрузку во вкладке «Машина»');draft.del[k]=Math.max(0,(draft.del[k]||0)+(+d));drawSheet();return}
+ if(ds.g||ds.t){const kind=ds.g?'g':'t',[k,dd]=(ds.g||ds.t).split('|');exInit(draft);const m=draft[kind];m[k]=Math.max(0,num(m[k])+(+dd));
+  if(kind==='g'&&+dd>0&&(stock(exSync(draft))[k]||0)<0)toast('По учёту этого товара в машине нет. Если он есть — поправьте загрузку во вкладке «Машина»');
+  exSync(draft);const y=$('sbody')?.scrollTop;drawSheet();if($('sbody'))$('sbody').scrollTop=y;return}
+ if(ds.rr){draft.rr=ds.rr;exSync(draft);const y=$('sbody')?.scrollTop;drawSheet();if($('sbody'))$('sbody').scrollTop=y;return}
  if(ds.aq){addQ=Math.max(1,addQ+(+ds.aq));drawSheet();return}
  if(ds.k){addK=ds.k;drawSheet();return}
  if(ds.r){addR=ds.r;drawSheet();return}
@@ -832,10 +873,12 @@ document.addEventListener('change',e=>{const t=e.target;
  if(t.id==='addStop'&&t.value){ed.stops.push({c:t.value,o:{}});ed.dirty=true;draw()}
  if(t.dataset.o&&ed){const[i,k]=t.dataset.o.split('|');const s=ed.stops[+i];s.o=s.o||{};const v=Math.max(0,Math.round(num(t.value)));if(v)s.o[k]=v;else delete s.o[k];ed.dirty=true;pend=true}
  if(t.dataset.load&&ed){const v=Math.max(0,Math.round(num(t.value)));if(v)ed.load[t.dataset.load]=v;else delete ed.load[t.dataset.load];ed.dirty=true;pend=true}
- if(t.id==='addSale'&&t.value&&draft){draft.del[t.value]=1;drawSheet()}
+ if(t.id==='addSale'&&t.value&&draft){exInit(draft);draft.g[t.value]=draft.g[t.value]||0;draft.t[t.value]=draft.t[t.value]||0;exSync(draft);drawSheet()}
+ if((t.dataset.gi||t.dataset.ti)&&draft){exInit(draft);const kind=t.dataset.gi?'g':'t',k=t.dataset.gi||t.dataset.ti;draft[kind][k]=Math.max(0,Math.round(num(t.value)));exSync(draft);setTimeout(()=>{if(!draft)return;const f=document.activeElement,sel=f&&f.classList.contains('qn')?(f.dataset.gi?`[data-gi="${f.dataset.gi}"]`:`[data-ti="${f.dataset.ti}"]`):null;const y=$('sbody')?.scrollTop;drawSheet();if($('sbody'))$('sbody').scrollTop=y;if(sel){const n=$('sheet').querySelector(sel);if(n){n.focus();n.select()}}},0)}
  if(t.id==='rp')addP=t.value;
  if(t.id==='sgn'&&draft)draft.signed=t.checked;
 });
+document.addEventListener('focusin',e=>{if(e.target.classList?.contains('qn'))setTimeout(()=>e.target.select(),0)});
 document.addEventListener('input',e=>{if(e.target.id==='jQ'){jQ=e.target.value;clearTimeout(jQT);jQT=setTimeout(()=>{const n0=$('jQ');const pos=n0?n0.selectionStart:jQ.length;jLimit=300;draw();const n=$('jQ');if(n){n.focus();n.setSelectionRange(pos,pos)}},300)}
  if(e.target.id==='cq'){cq=e.target.value;clearTimeout(cqT);cqT=setTimeout(()=>{const n0=$('cq');const pos=n0?n0.selectionStart:cq.length;draw();const n=$('cq');if(n){n.focus();n.setSelectionRange(pos,pos)}},300)}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('modal').classList.contains('on'))closeModal()});
