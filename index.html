@@ -732,17 +732,17 @@ function drvView(){
  if(!myStaff||!D.S[myStaff])return `<div class="drv"><div class="dmain"><h1>Кто вы?</h1><p class="m" style="font-size:15px">Выберите себя один раз, телефон запомнит.</p><div class="who">${sortN(D.S).map(s=>`<button class="btn alt w" data-me="${esc(s.id)}">${esc(s.n)}${s.car?' · '+esc(s.car):''}</button>`).join('')||'<p class="empty">Экспедиторы ещё не добавлены в офисе.</p>'}</div></div></div>`;
  const q=queue().length;
  const v=({route:dRoute,van:dVan,cash:dCash,kpi:dKpi})[dtab]();
- return `<div class="drv"><div class="dmain"><div class="tot" style="margin-bottom:10px"><span class="m">${esc(D.S[myStaff].n)} · ${esc(dLabel(dDate))}</span><span><button class="ib" data-act="notme">Сменить</button>${window.reysSignOut?'<button class="ib" data-act="signout">Выйти</button>':''}</span></div>${q?`<div class="warn">Не отправлено визитов: ${q}. Уйдут сами, когда появится связь. <button class="ib" data-act="flush">Отправить сейчас</button></div>`:''}${v}</div>
+ return `<div class="drv"><div class="dmain"><div class="tot" style="margin-bottom:10px"><span class="m" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">${esc(D.S[myStaff].n)} · <input type="date" id="dDateIn" value="${dDate}" aria-label="Выбрать день" style="font:inherit;font-weight:600;border:1px solid var(--line);border-radius:10px;padding:4px 8px;background:var(--app);color:inherit">${dDate!==today?'<button class="ib" data-act="dtoday">Сегодня</button>':''}</span><span><button class="ib" data-act="notme">Сменить</button>${window.reysSignOut?'<button class="ib" data-act="signout">Выйти</button>':''}</span></div>${q?`<div class="warn">Не отправлено визитов: ${q}. Уйдут сами, когда появится связь. <button class="ib" data-act="flush">Отправить сейчас</button></div>`:''}${v}</div>
  <nav class="dnav">${[['route','Маршрут'],['van','Машина'],['cash','Касса'],['kpi','KPI']].map(([k,l])=>`<button data-dtab="${k}" class="${dtab===k?'on':''}"><svg viewBox="0 0 24 24">${ic[k]}</svg>${l}</button>`).join('')}</nav></div>`;}
 function dRoute(){
- const t=myTrip();if(!t)return `<h2>На ${esc(dLabel(dDate))} маршрута нет</h2><p class="m" style="font-size:15px">Офис ещё не назначил маршрут. Он появится здесь сам.</p>`;
- const V=myRun(),k=dCalc();const nx=(t.stops||[]).find(s=>!V[s.c]?.done);
- return `<div class="prog"><div class="row"><div><small>Пройдено точек</small><div class="big">${k.done} из ${k.stops}</div></div><div style="text-align:right"><small>Отгружено</small><div style="font-weight:700;font-size:18px;white-space:nowrap">${fmt(k.sold)}</div></div></div>
+ const t=myTrip();const note=dDate<today?'<div class="box" style="margin-bottom:10px">Это прошлый день — только просмотр. Исправить визит может офис.</div>':dDate>today?'<div class="box" style="margin-bottom:10px">Это будущий день — маршрут для просмотра.</div>':'';if(!t)return `<h2>На ${esc(dLabel(dDate))} маршрута нет</h2><p class="m" style="font-size:15px">Офис ещё не назначил маршрут. Он появится здесь сам.</p>`;
+ const V=myRun(),k=dCalc();const nx=dDate===today?(t.stops||[]).find(s=>!V[s.c]?.done):null;
+ return `${note}<div class="prog"><div class="row"><div><small>Пройдено точек</small><div class="big">${k.done} из ${k.stops}</div></div><div style="text-align:right"><small>Отгружено</small><div style="font-weight:700;font-size:18px;white-space:nowrap">${fmt(k.sold)}</div></div></div>
  <div class="strip">${(t.stops||[]).map(s=>`<span class="${V[s.c]?.done?'d':s===nx?'n':''}"></span>`).join('')}</div></div>
  ${(t.stops||[]).map((s,i)=>{const v=V[s.c],dn=v?.done,c=D.C[s.c]||{},d0=debtOf(s.c);
   const right=dn?`<div class="amt">${fmt(paidOf(v))}</div><span class="tag g">${esc(v.at)}</span>`:`<div class="amt">${fmt(sumQ(s.o))}</div>${d0>0?`<span class="tag">долг ${fmt(d0)}</span>`:''}`;
   return `<div class="stopw"><button class="stop ${dn?'done':s===nx?'next':''}" data-open="${esc(s.c)}"><span class="num">${dn?'✓':i+1}</span><span><b>${esc(c.n||'Клиент')}</b><span class="m">${esc(c.a||'')}</span></span><span>${right}</span></button>${dn?'':`<button class="go" data-go="${esc(s.c)}" aria-label="Поехать: ${esc(c.n||'')}"><svg viewBox="0 0 24 24"><path d="M3 11l18-8-8 18-2-8z"/></svg>Поехать</button>`}</div>`}).join('')}
- ${nx?'':'<div class="good">Маршрут пройден. Сдайте кассу и выгрузите возвраты на складе.</div>'}`;}
+ ${nx||dDate!==today?'':'<div class="good">Маршрут пройден. Сдайте кассу и выгрузите возвраты на складе.</div>'}`;}
 function dVan(){
  const t=myTrip();if(!t)return '<p class="empty">Маршрута нет.</p>';const st=stock(),V=myRun();const need={},rv={},sold={},exq={};
  for(const sp of t.stops||[])if(!V[sp.c]?.done)for(const[k,q]of Object.entries(sp.o||{}))need[k]=(need[k]||0)+num(q);
@@ -782,10 +782,21 @@ function dCash(){
  <div class="box" style="margin-top:14px">К сдаче наличными: <b>${fmt(k.cash)}</b></div>`;}
 function kRow(name,val,goal,low,fact){const okv=low?val<=goal:val>=goal;const w=Math.min(100,low?val/(goal*3)*100:val);const g=low?100/3:goal;
  return `<div class="kpi"><div class="hd"><span>${name}</span><b class="${okv?'ok':'bad'}">${p1(val)}</b></div><div class="kb"><i class="${okv?'':'bad'}" style="width:${w}%"></i><u style="left:${g}%"></u></div><div class="m">${fact} · цель ${low?'не выше':'от'} ${goal}%</div></div>`;}
-function dKpi(){const k=dCalc();if(!k)return '<p class="empty">Маршрута нет.</p>';
- return `<h2>Мои показатели за день</h2>${kRow('Выполнение плана',pct(k.sold,k.plan),100,false,`${fmt(k.sold)} из ${fmt(k.plan)}`)}${kRow('Пройдено точек',pct(k.done,k.stops),100,false,`${k.done} из ${k.stops}`)}${kRow('Точность по заказу',pct(k.hit,k.ordered),98,false,'отгружено ровно по заявке')}${kRow('Сбор денег',pct(k.paid,k.owed),95,false,`${fmt(k.paid)} из ${fmt(k.owed)}`)}${kRow('Обмены и возвраты',pct(k.ex,k.sold),num(D.cfg.exLimit)||15,true,`${fmt(k.ex)} от отгрузки`)}<p class="note">Эти показатели идут в расчёт премии.</p>`;}
+let kP='day',kA=today,kB=today;
+function dKpi(){
+ const bar=`<div class="chips" style="margin:0 0 12px">${[['day','За день'],['week','7 дней'],['month','Месяц'],['own','Свои даты']].map(([k,l])=>`<button data-kp="${k}" class="${kP===k?'on':''}">${l}</button>`).join('')}</div>`;
+ if(kP==='day'){const k=dCalc();if(!k)return bar+'<p class="empty">На этот день маршрута нет. Выберите другой день вверху.</p>';
+  return `${bar}<h2>Мои показатели за ${esc(dLabel(dDate))}</h2>${kRow('Выполнение плана',pct(k.sold,k.plan),100,false,`${fmt(k.sold)} из ${fmt(k.plan)}`)}${kRow('Пройдено точек',pct(k.done,k.stops),100,false,`${k.done} из ${k.stops}`)}${kRow('Точность по заказу',pct(k.hit,k.ordered),98,false,'отгружено ровно по заявке')}${kRow('Сбор денег',pct(k.paid,k.owed),95,false,`${fmt(k.paid)} из ${fmt(k.owed)}`)}${kRow('Обмены и возвраты',pct(k.ex,k.sold),num(D.cfg.exLimit)||15,true,`${fmt(k.ex)} от отгрузки`)}<p class="note">Эти показатели идут в расчёт премии.</p>`}
+ let a=kA,b=kB;if(kP==='week'){a=addDays(today,-6);b=today}if(kP==='month'){a=today.slice(0,8)+'01';b=today}
+ const days=tripsIn(a,b,myStaff).filter(t=>t.date<=today).sort((x,y)=>y.date.localeCompare(x.date)).map(t=>({t,c:calc([t])})).filter(x=>x.c.done);const k=calc(days.map(x=>x.t));
+ return `${bar}${kP==='own'?`<div class="bar0"><div class="f"><label for="kA">С</label><input type="date" id="kA" value="${kA}"></div><div class="f"><label for="kB">По</label><input type="date" id="kB" value="${kB}"></div></div>`:''}
+ <h2>Мои показатели: ${esc(dLabel(a))} — ${esc(dLabel(b))}</h2>
+ <div class="tiles" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div class="tile"><small>Отгружено</small><b>${fmt(k.sold)}</b></div><div class="tile"><small>Собрано денег</small><b>${fmt(k.cash+k.card)}</b></div><div class="tile"><small>Точек пройдено</small><b>${k.done} из ${k.stops}</b></div><div class="tile"><small>Обмены и возвраты</small><b class="${pct(k.ex,k.sold)>(num(D.cfg.exLimit)||15)?'bad':''}">${p1(pct(k.ex,k.sold))}</b></div></div>
+ ${kRow('Выполнение плана',pct(k.sold,k.plan),100,false,`${fmt(k.sold)} из ${fmt(k.plan)}`)}${kRow('Сбор денег',pct(k.paid,k.owed),95,false,`${fmt(k.paid)} из ${fmt(k.owed)}`)}${kRow('Обмены и возвраты',pct(k.ex,k.sold),num(D.cfg.exLimit)||15,true,`${fmt(k.ex)} от отгрузки`)}
+ <h3>По дням</h3>${days.map(({t,c})=>`<button class="line" style="width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);font:inherit;color:inherit" data-kday="${t.date}"><div><b>${esc(dLabel(t.date))}</b><div class="m">точек ${c.done} из ${c.stops} · обмен ${p1(pct(c.ex,c.sold))} · нал ${fmt(c.cash)} · Kaspi ${fmt(c.card)}${c.debtNew?' · в долг '+fmt(c.debtNew):''}</div></div><div class="amt">${fmt(c.sold)}</div></button>`).join('')||'<p class="empty">За эти дни визитов нет.</p>'}
+ <p class="note">Считаются только рабочие дни, когда были визиты. Нажмите на день, чтобы открыть его маршрут, кассу и машину.</p>`}
 function openStop(c){
- const t=myTrip();if(!t)return;cur={t,s:(t.stops||[]).find(x=>x.c===c)||{c,o:{}},c};const v=myRun()[c];
+ const t=myTrip();if(!t)return;if(dDate!==today&&!myRun()[c]?.done){toast(dDate<today?'Этот визит не был закрыт. Исправить прошлый день может офис':'Визит можно открыть в день маршрута');return}cur={t,s:(t.stops||[]).find(x=>x.c===c)||{c,o:{}},c};const v=myRun()[c];
  if(v){draft=exInit(JSON.parse(JSON.stringify(v)))}else{draft=exSync({g:{...(cur.s.o||{})},t:{},rr:defR(),del:{},ret:[],pay:{cash:0,card:0,debt:0},signed:false,done:false})}
  step=v?.done?3:0;payM='cash';addP=prods()[0]?.id;addR=(D.cfg.reasons||DEF.reasons)[0];addQ=1;drawSheet();$('sheet').classList.add('open');}
 function closeSheet(){$('sheet').classList.remove('open');cur=null;draft=null;render()}
@@ -911,6 +922,9 @@ document.addEventListener('click',async e=>{
  if(a==='deltpl'){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Точно удалить? Нажмите ещё раз';return}try{await del('routes/'+ed.id);ed=null;toast('Маршрут удалён');draw()}catch(x){}return}
  if(a==='savecfg'){try{await put('cfg/main',{...clean(D.cfg),co:$('sCo').value.trim(),bin:$('sBin').value.trim(),adr:$('sAdr').value.trim(),tel:$('sTel').value.trim(),cur:$('sCur').value.trim()||'₸',exLimit:num($('sEx').value)||15,reasons:$('sR').value.split(',').map(x=>x.trim()).filter(Boolean),city:$('sCity').value.trim(),bk:D.cfg.bk||'',sig:$('sSig').value.trim(),ecats:$('sEc').value.split(',').map(x=>x.trim()).filter(Boolean),sheet:''});toast('Сохранено')}catch(x){}return}
  if(a==='clearsample'){let n=0;for(const[col,o]of[['routes',D.Q],['runs',RR],['visits',VV],['closes',D.Z],['trips',D.T],['pays',D.Y],['clients',D.C],['products',D.P],['staff',D.S],['sop',D.SO],['exp',D.EX],['sup',D.SU]])for(const x of Object.values(o))if(x.sample){try{await del(col+'/'+x.id);n++}catch(e){}}ed=null;toast('Удалено записей: '+n);return}
+ if(ds.kp){kP=ds.kp;draw();return}
+ if(ds.kday){dDate=ds.kday;kP='day';dtab='route';draw();scrollTo(0,0);return}
+ if(a==='dtoday'){dDate=today;draw();return}
  if(ds.go){e.preventDefault();navModal(ds.go);return}
  if(ds.geo){saveGeo(ds.geo);return}
  if(ds.open){openStop(ds.open);return}
@@ -940,6 +954,9 @@ document.addEventListener('change',e=>{const t=e.target;
  if(t.id==='bf'&&t.files[0]){const f=t.files[0];t.value='';f.text().then(async txt=>{let o;try{o=JSON.parse(txt)}catch(x){toast('Это не файл копии');return}const ks=Object.keys(o).filter(k=>/^(cfg|products|clients|staff|trips|runs|visits|closes|pays|routes|sup|sop|exp)\/[^/]+$/.test(k)&&o[k]&&typeof o[k]==='object');let n=0;try{for(const k of ks){await putRetry(k,o[k]);n++;if(n%20===0)toast('Загружаю: '+n+' из '+ks.length)}toast('Копия загружена: '+n+' записей')}catch(x){toast('Загрузка прервалась на '+n+' из '+ks.length+'. Загрузите файл ещё раз')}});return}
  if(t.id==='xf'&&t.files[0]){const f=t.files[0];t.value='';xlsxImport(f);return}
  if(t.id==='xauto'){LS.set('reys.xauto',t.checked);toast(t.checked?'Файл будет обновляться сам каждые 10 минут':'Автообновление выключено')}
+ if(t.id==='dDateIn'){dDate=t.value||today;draw()}
+ if(t.id==='kA'){kA=t.value||today;if(kB<kA)kB=kA;draw()}
+ if(t.id==='kB'){kB=t.value||today;if(kB<kA)kA=kB;draw()}
  if(t.id==='jStaff'){jStaff=t.value;jLimit=300;draw()}
  if(t.id==='oDate'){oDate=t.value||today;draw()}
  if(t.id==='rDate'){oDate=t.value||today;ed=null;draw()}
