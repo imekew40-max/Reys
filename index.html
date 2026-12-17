@@ -209,7 +209,14 @@ const price=(k,v)=>num(v?.pr?.[k]??D.P[k]?.p??0);
 const sumQ=(o,v)=>Object.entries(o||{}).reduce((a,[k,q])=>a+num(q)*price(k,v),0);
 const retSum=(r,k,v)=>(r||[]).filter(x=>!k||x.k===k).reduce((a,x)=>a+num(x.q)*price(x.p,v),0);
 const due=v=>sumQ(v.del,v)-retSum(v.ret,'возврат',v);
-const paidOf=v=>num(v.pay?.cash)+num(v.pay?.card);
+const PAYM=[['cash','Наличка'],['card','Перевод'],['qr','QR'],['rem','Удалёнка']];
+const paidOf=v=>PAYM.reduce((a,[k])=>a+num(v.pay?.[k]),0);
+const payHow=v=>PAYM.filter(([k])=>num(v.pay?.[k])).map(([,l])=>l==='QR'?l:l.toLowerCase()).join(', ')||'в долг';
+const payOf=(m,got,debt)=>{const p={cash:0,card:0,qr:0,rem:0,debt};p[m]=got;return p};
+const cost=(k,v)=>{const c=v?.cs?.[k]??D.P[k]?.c;return c!=null&&c!==''?num(c):price(k,v)};
+const exCost=(r,v)=>(r||[]).filter(x=>x.k==='обмен').reduce((a,x)=>a+num(x.q)*cost(x.p,v),0);
+const soldOf=v=>sumQ(v.del,v)-retSum(v.ret,'возврат',v);
+const csSnap=(ks)=>{const o={};for(const k of ks){const c=D.P[k]?.c;if(c!=null&&c!=='')o[k]=num(c)}return o};
 const prods=()=>Object.values(D.P).filter(p=>p.active!==false).sort((a,b)=>String(a.n).localeCompare(String(b.n),'ru'));
 const sortN=o=>Object.values(o).sort((a,b)=>String(a.n).localeCompare(String(b.n),'ru'));
 let dc=null,ver=0,jc={};
@@ -271,14 +278,14 @@ function draw(){
 const OT=[['today','Сегодня'],['routes','Маршруты'],['clients','Клиенты и долги'],['products','Товары'],['staff','Экспедиторы'],['journal','Учёт'],['reports','Отчёты'],['settings','Настройки']];
 let oDate=today,oStaff=null,ed=null,rFrom=addDays(today,-6),rTo=today,cq='',cqT=0;
 function calc(trips,over){
- const k={plan:0,done:0,stops:0,sold:0,ex:0,cash:0,card:0,paid:0,owed:0,debtNew:0,ordered:0,hit:0,rs:{},bp:{}};
+ const k={plan:0,done:0,stops:0,sold:0,ex:0,cash:0,card:0,qr:0,rem:0,paid:0,owed:0,debtNew:0,ordered:0,hit:0,rs:{},bp:{}};
  for(const t of trips){const V=over||D.R[t.id]?.v||{};
   for(const s of t.stops||[]){k.stops++;k.plan+=sumQ(s.o);const v=V[s.c];if(!v?.done)continue;
-   k.done++;k.sold+=sumQ(v.del,v);k.ex+=retSum(v.ret,null,v);k.cash+=num(v.pay?.cash);k.card+=num(v.pay?.card);k.debtNew+=num(v.pay?.debt);
+   k.done++;k.sold+=soldOf(v);k.ex+=exCost(v.ret,v);k.cash+=num(v.pay?.cash);k.card+=num(v.pay?.card);k.qr+=num(v.pay?.qr);k.rem+=num(v.pay?.rem);k.debtNew+=num(v.pay?.debt);
    k.paid+=paidOf(v);k.owed+=due(v)+num(v.d0);
    for(const[p,q]of Object.entries(s.o||{})){k.ordered+=q*price(p,v);k.hit+=Math.min(q,v.del?.[p]||0)*price(p,v)}
    for(const[p,q]of Object.entries(v.del||{})){const b=k.bp[p]||(k.bp[p]={q:0,s:0,x:0});b.q+=q;b.s+=q*price(p,v)}
-   for(const x of v.ret||[]){k.rs[x.r]=(k.rs[x.r]||0)+x.q*price(x.p,v);const b=k.bp[x.p]||(k.bp[x.p]={q:0,s:0,x:0});b.x+=x.q*price(x.p,v)}}}
+   for(const x of v.ret||[]){if(x.k!=='обмен')continue;const cs=x.q*cost(x.p,v);k.rs[x.r]=(k.rs[x.r]||0)+cs;const b=k.bp[x.p]||(k.bp[x.p]={q:0,s:0,x:0});b.x+=cs}}}
  return k;}
 const WD=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
 const wd=s=>{const[y,m,d]=s.split('-').map(Number);return(new Date(y,m-1,d).getDay()+6)%7+1};
@@ -335,7 +342,7 @@ const remindUrl=c=>waUrl(D.C[c]?.ph,`Добрый день! Напоминаем
 function tripExp(t){const V=D.R[t.id]?.v||{},left={...(t.load||{})},ret={};let cash=0;
  for(const v of Object.values(V)){if(!v.done)continue;cash+=num(v.pay?.cash);
   for(const[k,q]of Object.entries(v.del||{}))left[k]=(left[k]||0)-q;
-  for(const r of v.ret||[]){ret[r.p]=(ret[r.p]||0)+r.q;if(r.k==='обмен')left[r.p]=(left[r.p]||0)-r.q}}
+  for(const r of v.ret||[]){ret[r.p]=(ret[r.p]||0)+r.q;if(r.k==='обмен')left[r.p]=(left[r.p]||0)-(r.f??r.q)}}
  return{cash,left,ret}}
 function zInfo(id){const z=D.Z[id];if(!z)return null;let stk=0;
  for(const[p,q]of Object.entries(z.expLeft||{}))stk+=(num(q)-num(z.left?.[p]))*num(D.P[p]?.p);
@@ -350,7 +357,7 @@ function closeTrip(staff){
  const e=tripExp(t),z0=D.Z[t.id]||{},hd=D.R[t.id]?.hand,z=D.Z[t.id]?z0:hd?{cashGot:hd.cash,left:hd.left,ret:hd.bad}:{},ids=[...new Set([...Object.keys(e.left),...Object.keys(e.ret)])];
  const f=[{k:'cash',l:'Сдано наличными, '+D.cfg.cur+' · по визитам '+fmt(e.cash),v:z.cashGot??'',ph:String(Math.round(e.cash)),t:'number'}];
  for(const p of ids)f.push({k:'l_'+p,l:pname(p)+': годного осталось в машине, шт · по расчёту '+(e.left[p]||0),v:z.left?.[p]??'',ph:String(e.left[p]||0),t:'number'});
- for(const p of ids)if(e.ret[p])f.push({k:'x_'+p,l:pname(p)+': возвраты и обмены сданы, шт · по актам '+e.ret[p],v:z.ret?.[p]??'',ph:String(e.ret[p]),t:'number'});
+ for(const p of ids)if(e.ret[p])f.push({k:'x_'+p,l:pname(p)+': брак с обменов сдан, шт · по актам '+e.ret[p],v:z.ret?.[p]??'',ph:String(e.ret[p]),t:'number'});
  f.push({k:'note',l:'Комментарий',v:z.note||''});
  modal('Закрыть рейс: '+(D.S[staff]?.n||'')+', '+dLabel(oDate),f,async o=>{
   const need=f.filter(x=>x.t==='number').some(x=>o[x.k]==='');if(need){toast('Заполните все числа (можно 0)');throw 0}
@@ -364,16 +371,16 @@ function editVisit(key){
  const ids=[...new Set([...Object.keys(v.del||{}),...prods().map(p=>p.id)])];
  const f=ids.map(p=>({k:'q_'+p,l:pname(p)+' · '+fmt(price(p,v))+', шт',v:v.del?.[p]||0,t:'number'}));
  (v.ret||[]).forEach((r,i)=>f.push({k:'r_'+i,l:(r.k==='обмен'?'Обмен: ':'Возврат: ')+pname(r.p)+' ('+r.r+'), шт',v:r.q,t:'number'}));
- f.push({k:'cash',l:'Наличные, '+D.cfg.cur,v:num(v.pay?.cash),t:'number'},{k:'card',l:'Перевод, '+D.cfg.cur,v:num(v.pay?.card),t:'number'},{k:'note',l:'Причина исправления (обязательно)',v:''});
+ f.push(...PAYM.map(([k,l])=>({k:'pm_'+k,l:l+', '+D.cfg.cur,v:num(v.pay?.[k]),t:'number'})),{k:'note',l:'Причина исправления (обязательно)',v:''});
  const dt=run.date||trip.slice(0,10),st=run.staff||trip.slice(11);
  modal('Исправить визит: '+(D.C[c]?.n||''),f,async o=>{
   if(!o.note){toast('Укажите причину исправления');throw 0}
   const del={};for(const p of ids){const q=Math.max(0,Math.round(num(o['q_'+p])));if(q)del[p]=q}
   const pr={...(v.pr||{})};
-  const ret=(v.ret||[]).map((r,i)=>({...r,q:Math.max(0,Math.round(num(o['r_'+i])))})).filter(r=>r.q>0);
+  const ret=(v.ret||[]).map((r,i)=>{const q=Math.max(0,Math.round(num(o['r_'+i])));return r.f!=null?{...r,q,f:Math.min(r.f,q)}:{...r,q}}).filter(r=>r.q>0);
   for(const p of new Set([...Object.keys(del),...ret.map(r=>r.p)]))if(pr[p]==null)pr[p]=num(D.P[p]?.p);
-  const nv={...v,del,ret,pr},cash=Math.max(0,num(o.cash)),card=Math.max(0,num(o.card));
-  nv.pay={cash,card,debt:Math.max(0,Math.round(due(nv)-cash-card))};
+  const nv={...v,del,ret,pr,cs:{...csSnap(ret.map(r=>r.p)),...(v.cs||{})}};const pay={};for(const[k]of PAYM)pay[k]=Math.max(0,num(o['pm_'+k]));
+  nv.pay={...pay,debt:Math.max(0,Math.round(due(nv)-paidOf({pay})))};
   nv.fix={at:today+' '+hm(),note:o.note,was:v.fix?.was||{sold:Math.round(sumQ(v.del,v)),paid:Math.round(paidOf(v)),debt:Math.round(num(v.pay?.debt))}};
   await put('visits/'+id,{trip,c,date:dt,staff:st,...nv});toast('Визит исправлен')},
   `<div class="m">${esc(dLabel(dt))} · ${esc(D.S[st]?.n||'')}. Изменение запишется с пометкой «исправлено». Остаток в машине, долг и отчёты пересчитаются сами.</div>${v.fix?`<div class="m">Прежнее исправление: ${esc(v.fix.at)}, ${esc(v.fix.note)}</div>`:''}${v.sig?sigSvg(v.sig):''}<button class="btn red" data-act="delvisit|${esc(id)}">Удалить визит (внесён по ошибке)</button>`)}
@@ -398,11 +405,10 @@ function rcptCanvas(o){
  line();
  for(const it of o.items){text(it.n,{size:19,bold:true,gap:2});row(`${it.q} шт × ${fmt(it.p)}`,fmt(it.q*it.p),{size:18,color:'#3a3f4b'})}
  if(!o.items.length)text('Отгрузки нет',{size:18,color:'#5b6070'});
- if(o.ret.length){line(true);text('Обмен и возврат',{size:18,bold:true,gap:4});for(const r of o.ret)row(`${r.k==='обмен'?'Обмен':'Возврат'}: ${r.n}, ${r.q} шт (${r.r})`,r.k==='обмен'?'—':'−'+fmt(r.s),{size:17,color:'#3a3f4b'})}
+ if(o.ret.length){line(true);text('Обмен',{size:18,bold:true,gap:4});for(const r of o.ret)row(`${r.k==='обмен'?'Обмен':'Возврат'}: ${r.n}, ${r.q} шт (${r.r})`,r.k==='обмен'?'—':'−'+fmt(r.s),{size:17,color:'#3a3f4b'})}
  line();
  row('ИТОГО К ОПЛАТЕ',fmt(o.due),{size:22,bold:true});
- if(o.cash)row('Оплачено наличными',fmt(o.cash));
- if(o.card)row('Оплачено Kaspi / переводом',fmt(o.card));
+ for(const[k,l]of PAYM)if(o.pay?.[k])row('Оплачено: '+(l==='QR'?l:l.toLowerCase()),fmt(o.pay[k]));
  row('В долг по накладной',fmt(o.debt),{bold:o.debt>0,color:o.debt>0?'#d9400a':'#14161c'});
  if(o.total!=null)row('Общий долг магазина',fmt(o.total),{bold:o.total>0,color:o.total>0?'#d9400a':'#14161c'});
  if(o.sig&&o.sig.length){line(true);text('Товар получил:',{size:16,color:'#5b6070',gap:2});const yy=y,h=110;add(()=>{x.save();x.translate(P,yy);x.scale(330/600,h/200);x.strokeStyle='#14161c';x.lineWidth=4;x.lineCap='round';x.lineJoin='round';for(const st of o.sig){x.beginPath();st.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));x.stroke()}x.restore()});y+=h+4}
@@ -415,9 +421,9 @@ function rcptData(){const c=D.C[cur.c]||{},d=draft,t=cur.t,date=t.date||dDate;
  const idx=(t.stops||[]).findIndex(s=>s.c===cur.c)+1,sn=Object.keys(D.S).sort().indexOf(t.staff||myStaff)+1;
  const items=Object.entries(d.del||{}).filter(([,q])=>q).map(([p,q])=>({n:pname(p),q:num(q),p:price(p,d)}));
  const ret=(d.ret||[]).map(r=>({k:r.k,n:pname(r.p),q:r.q,r:r.r,s:r.q*price(r.p,d)}));
- const dd=due(d),cash=d.done?num(d.pay?.cash):(payM==='cash'?paidOf(d):0),card=d.done?num(d.pay?.card):(payM==='card'?paidOf(d):0);
+ const dd=due(d),pay=d.done?{...d.pay}:payOf(payM==='debt'?'cash':payM,payM==='debt'?0:paidOf(d),0);
  const debt=d.done?Math.max(0,num(d.pay?.debt)):Math.max(0,Math.round(dd-paidOf(d)));
- return{no:String(date).slice(2).replace(/-/g,'')+'-'+(sn||1)+String(idx||1).padStart(2,'0'),when:dLabel(date)+', '+(d.at||hm()),client:c.n,adr:c.a,staff:D.S[t.staff||myStaff]?.n||'',items,ret,due:dd,cash,card,debt,total:d.done?Math.max(0,Math.round(debtOf(cur.c))):null,sig:d.sig,signed:d.signed}}
+ return{no:String(date).slice(2).replace(/-/g,'')+'-'+(sn||1)+String(idx||1).padStart(2,'0'),when:dLabel(date)+', '+(d.at||hm()),client:c.n,adr:c.a,staff:D.S[t.staff||myStaff]?.n||'',items,ret,due:dd,pay,debt,total:d.done?Math.max(0,Math.round(debtOf(cur.c))):null,sig:d.sig,signed:d.signed}}
 function dataBlob(u){const[h,b]=u.split(',');const bin=atob(b),a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return new Blob([a],{type:h.slice(5).split(';')[0]})}
 function showRcpt(o,share){const u=rcptCanvas(o).toDataURL('image/png'),name='Накладная '+o.no+'.png';
  if(share){try{const f=new File([dataBlob(u)],name,{type:'image/png'});if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f]}).catch(()=>{});return}}catch(e){}}
@@ -448,8 +454,8 @@ OV.today=()=>{
   const c=calc([t]);const ex=pct(c.ex,c.sold);
   return `<tr><td><b>${esc(s.n)}</b><div class="m">${esc(s.car||'')}</div></td><td class="n">${c.done} из ${c.stops}</td><td class="n">${fmt(c.sold)}</td><td class="n">${fmt(c.paid)}</td><td class="n">${fmt(c.debtNew)}</td><td class="n ${ex>num(D.cfg.exLimit)?'bad':''}">${c.sold?p1(ex):'—'}</td><td style="white-space:nowrap"><button class="ib" data-gotrip="${esc(s.id)}">Маршрут</button><button class="ib" data-cl="${esc(s.id)}">${D.Z[t.id]?(zInfo(t.id).cash||zInfo(t.id).stock?'Касса: расхождение':'Касса: сходится'):'Закрыть рейс'}</button></td></tr>`}).join('');
  return `<div class="bar0"><h1 style="margin:0;flex:1 1 300px">Работа на ${esc(dLabel(oDate))}</h1><div class="f"><label for="oDate">Дата</label><input type="date" id="oDate" value="${oDate}"></div></div>
- <div class="tiles"><div class="tile"><small>Точек пройдено</small><b>${k.done} из ${k.stops}</b></div><div class="tile"><small>Отгружено</small><b>${fmt(k.sold)}</b></div><div class="tile"><small>Получено денег</small><b>${fmt(k.paid)}</b></div><div class="tile"><small>Новые долги</small><b>${fmt(k.debtNew)}</b></div><div class="tile"><small>Обмены и возвраты</small><b class="${exA>num(D.cfg.exLimit)?'bad':''}">${k.sold?p1(exA):'—'}</b></div></div>
- <div class="scroll"><table><thead><tr><th>Экспедитор</th><th class="n">Точки</th><th class="n">Отгружено</th><th class="n">Получено</th><th class="n">В долг</th><th class="n">Обмены</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="7" class="empty">Добавьте экспедиторов во вкладке «Экспедиторы».</td></tr>'}</tbody></table></div>
+ <div class="tiles"><div class="tile"><small>Точек пройдено</small><b>${k.done} из ${k.stops}</b></div><div class="tile"><small>Продано</small><b>${fmt(k.sold)}</b></div><div class="tile"><small>Получено денег</small><b>${fmt(k.paid)}</b></div><div class="tile"><small>Новые долги</small><b>${fmt(k.debtNew)}</b></div><div class="tile"><small>Обмены (себест.)</small><b class="${exA>num(D.cfg.exLimit)?'bad':''}">${k.sold?p1(exA):'—'}</b></div></div>
+ <div class="scroll"><table><thead><tr><th>Экспедитор</th><th class="n">Точки</th><th class="n">Продано</th><th class="n">Получено</th><th class="n">В долг</th><th class="n">Обмены</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="7" class="empty">Добавьте экспедиторов во вкладке «Экспедиторы».</td></tr>'}</tbody></table></div>
  <p class="note">Быстрые клавиши: Ctrl+1…8 переключают вкладки. Цифры обновляются сами, как только экспедитор закрывает визит.</p>`;};
 let rMode='tpl';
 function loadTrip(){
@@ -507,9 +513,9 @@ OV.clients=()=>{
  </tbody></table></div>
  <p class="note">Долг = начальный долг + долги с визитов − оплата сверх суммы визита − оплаты, принятые в офисе.</p>`;};
 OV.products=()=>`<div class="bar0"><h1 style="margin:0;flex:1 1 260px">Товары и цены</h1><button class="btn" data-act="addprod">Добавить товар</button><button class="btn alt" data-act="ximp">Загрузить Excel</button><button class="btn alt" data-act="import|P">Вставить строки</button></div>
- <div class="scroll"><table><thead><tr><th>Товар</th><th>Ед.</th><th class="n">Цена</th><th>Статус</th><th></th></tr></thead><tbody>
- ${sortN(D.P).map(p=>`<tr><td><b>${esc(p.n)}</b></td><td>${esc(p.u||'шт')}</td><td class="n">${fmt(p.p)}</td><td>${p.active===false?'<span class="tag">скрыт</span>':'<span class="tag g">в продаже</span>'}</td><td><button class="ib" data-ep="${esc(p.id)}">Изменить</button></td></tr>`).join('')||'<tr><td colspan="5" class="empty">Товаров пока нет.</td></tr>'}
- </tbody></table></div><p class="note">Товар не удаляется, а скрывается, чтобы старые отчёты не ломались. Цена запоминается в визите на момент продажи.</p>`;
+ <div class="scroll"><table><thead><tr><th>Товар</th><th>Ед.</th><th class="n">Цена</th><th class="n">Себестоимость</th><th>Статус</th><th></th></tr></thead><tbody>
+ ${sortN(D.P).map(p=>`<tr><td><b>${esc(p.n)}</b></td><td>${esc(p.u||'шт')}</td><td class="n">${fmt(p.p)}</td><td class="n">${p.c!=null&&p.c!==''?fmt(p.c):'<span class="tag">не указана</span>'}</td><td>${p.active===false?'<span class="tag">скрыт</span>':'<span class="tag g">в продаже</span>'}</td><td><button class="ib" data-ep="${esc(p.id)}">Изменить</button></td></tr>`).join('')||'<tr><td colspan="6" class="empty">Товаров пока нет.</td></tr>'}
+ </tbody></table></div><p class="note">Товар не удаляется, а скрывается, чтобы старые отчёты не ломались. Цена и себестоимость запоминаются в визите. Обмены считаются по себестоимости; если она не указана — по цене продажи.</p>`;
 OV.staff=()=>`<div class="bar0"><h1 style="margin:0;flex:1 1 260px">Экспедиторы</h1><button class="btn" data-act="addstaff">Добавить</button></div>
  <div class="scroll"><table><thead><tr><th>Имя</th><th>Машина</th><th>Телефон</th><th class="n">Клиентов</th><th></th></tr></thead><tbody>
  ${sortN(D.S).map(s=>`<tr><td><b>${esc(s.n)}</b></td><td>${esc(s.car||'')}</td><td>${esc(s.ph||'')}</td><td class="n">${Object.values(D.C).filter(c=>c.staff===s.id).length}</td><td style="white-space:nowrap;text-align:right"><button class="ib" data-es="${esc(s.id)}">Изменить</button><button class="ib" style="color:var(--or)" data-delstaff="${esc(s.id)}">Удалить</button></td></tr>`).join('')||'<tr><td colspan="5" class="empty">Пока никого.</td></tr>'}
@@ -541,10 +547,10 @@ const ACCV={
   return `<div class="bar0"><button class="btn" data-act="supnew">+ Поставщик</button></div><div class="tiles"><div class="tile"><small>Мы должны поставщикам</small><b class="${owe>0?'bad':''}">${fmt(owe)}</b></div></div>
   <div class="xl"><table><thead><tr><th>Поставщик</th><th class="hm">БИН / ИИН</th><th class="hm">Телефон</th><th class="n">Приход всего</th><th class="n">Оплачено</th><th class="n">Наш долг</th><th></th></tr></thead><tbody>${L.map(x=>{const a=b[x.id]||{buy:0,pay:0},d=a.buy-a.pay;return `<tr><td><b>${esc(x.n)}</b></td><td class="hm">${esc(x.bin||'')}</td><td class="hm">${esc(x.ph||'')}</td><td class="n">${fmt(a.buy)}</td><td class="n">${fmt(a.pay)}</td><td class="n ${d>0?'bad':''}">${fmt(d)}</td><td style="white-space:nowrap"><button class="ib" data-act="sopnew|pay|${esc(x.id)}">Оплатить</button><button class="ib" data-act="supedit|${esc(x.id)}">Изменить</button></td></tr>`}).join('')||'<tr><td colspan="7" class="empty">Поставщиков пока нет. Добавьте первого.</td></tr>'}</tbody></table></div>`},
  sum(){const k=finSum(rFrom,rTo),ms=finMonths();
-  return `${periodBar()}<div class="tiles"><div class="tile"><small>Продажи (минус возвраты)</small><b>${fmt(k.net)}</b></div><div class="tile"><small>Получено денег</small><b>${fmt(k.got)}</b></div><div class="tile"><small>Закуп (приход)</small><b>${fmt(k.buy)}</b></div><div class="tile"><small>Расходы</small><b>${fmt(k.exp)}</b></div><div class="tile"><small>Прибыль = продажи − закуп − расходы</small><b class="${k.profit<0?'bad':''}">${fmt(k.profit)}</b></div><div class="tile"><small>Магазины должны нам</small><b>${fmt(k.cdebt)}</b></div><div class="tile"><small>Мы должны поставщикам</small><b>${fmt(k.sdebt)}</b></div></div>
-  <h3>По месяцам</h3><div class="xl"><table><thead><tr><th>Месяц</th><th class="n">Продажи</th><th class="n">Обмены</th><th class="n">Получено денег</th><th class="n">Закуп</th><th class="n">Оплачено поставщикам</th><th class="n">Расходы</th><th class="n">Прибыль</th></tr></thead><tbody>${ms.map(m=>`<tr><td><b>${esc(m.label)}</b></td><td class="n">${fmt(m.net)}</td><td class="n">${fmt(m.exch)}</td><td class="n">${fmt(m.got)}</td><td class="n">${fmt(m.buy)}</td><td class="n">${fmt(m.spay)}</td><td class="n">${fmt(m.exp)}</td><td class="n ${m.profit<0?'bad':''}">${fmt(m.profit)}</td></tr>`).join('')||'<tr><td colspan="8" class="empty">Данных пока нет.</td></tr>'}</tbody></table></div>
-  <p class="note">Прибыль здесь — упрощённая: продажи за минусом возвратов, закупа и расходов за тот же период. Себестоимость остатков на складе не учитывается — для точного учёта передайте Excel бухгалтеру.</p>`}};
-function finSum(a,b){const rows=jRows('visits',tripsIn(a,b));let net=0,exch=0,got=0;for(const r of rows){net+=r.sold-r.ret;exch+=r.exch;got+=r.cash+r.card}
+  return `${periodBar()}<div class="tiles"><div class="tile"><small>Продано</small><b>${fmt(k.net)}</b></div><div class="tile"><small>Обмены по себестоимости</small><b>${fmt(k.exch)}</b></div><div class="tile"><small>Получено денег</small><b>${fmt(k.got)}</b></div><div class="tile"><small>Закуп (приход)</small><b>${fmt(k.buy)}</b></div><div class="tile"><small>Расходы</small><b>${fmt(k.exp)}</b></div><div class="tile"><small>Прибыль = продажи − закуп − расходы</small><b class="${k.profit<0?'bad':''}">${fmt(k.profit)}</b></div><div class="tile"><small>Магазины должны нам</small><b>${fmt(k.cdebt)}</b></div><div class="tile"><small>Мы должны поставщикам</small><b>${fmt(k.sdebt)}</b></div></div>
+  <h3>По месяцам</h3><div class="xl"><table><thead><tr><th>Месяц</th><th class="n">Продано</th><th class="n">Обмены (себест.)</th><th class="n">Получено денег</th><th class="n">Закуп</th><th class="n">Оплачено поставщикам</th><th class="n">Расходы</th><th class="n">Прибыль</th></tr></thead><tbody>${ms.map(m=>`<tr><td><b>${esc(m.label)}</b></td><td class="n">${fmt(m.net)}</td><td class="n">${fmt(m.exch)}</td><td class="n">${fmt(m.got)}</td><td class="n">${fmt(m.buy)}</td><td class="n">${fmt(m.spay)}</td><td class="n">${fmt(m.exp)}</td><td class="n ${m.profit<0?'bad':''}">${fmt(m.profit)}</td></tr>`).join('')||'<tr><td colspan="8" class="empty">Данных пока нет.</td></tr>'}</tbody></table></div>
+  <p class="note">Прибыль здесь — упрощённая: продано минус закуп и расходы за тот же период. Обмены показаны по себестоимости отдельно: этот товар уже оплачен в закупе, поэтому из прибыли второй раз не вычитается. Себестоимость остатков на складе не учитывается — для точного учёта передайте Excel бухгалтеру.</p>`}};
+function finSum(a,b){const rows=jRows('visits',tripsIn(a,b));let net=0,exch=0,got=0;for(const r of rows){net+=r.sold;exch+=r.exch;got+=r.cash+r.card+r.qr+r.rem}
  for(const y of Object.values(D.Y))if(y.date>=a&&y.date<=b)got+=num(y.sum);
  let buy=0,spay=0,exp=0;for(const o of Object.values(D.SO))if(o.date>=a&&o.date<=b){if(o.kind==='pay')spay+=num(o.sum);else buy+=num(o.sum)}for(const o of Object.values(D.EX))if(o.date>=a&&o.date<=b)exp+=num(o.sum);
  const db0=debts();const cdebt=Object.keys(D.C).reduce((s,c)=>s+Math.max(0,db0[c]||0),0);const sb=supBal();const sdebt=Object.values(sb).reduce((s,x)=>s+x.buy-x.pay,0);
@@ -568,17 +574,17 @@ async function xlsxBook(){const X=await loadXL();const wb=X.utils.book_new();con
  const add=(name,head,rows,w,money)=>{const aoa=[head,...rows.map(r=>r.map((v,i)=>head[i]==='Дата'?XD(v):v))];const ws=X.utils.aoa_to_sheet(aoa,{cellDates:true,dateNF:'dd/mm/yyyy'});ws['!cols']=(w||head.map(()=>16)).map(x=>({wch:x}));
   const rg=X.utils.decode_range(ws['!ref']);for(let R=1;R<=rg.e.r;R++)for(const C of money||[]){const c=ws[X.utils.encode_cell({r:R,c:C})];if(c&&c.t==='n')c.z='#,##0'}if(rows.length)ws['!autofilter']={ref:X.utils.encode_range({s:{r:0,c:0},e:{r:rg.e.r,c:head.length-1}})};X.utils.book_append_sheet(wb,ws,name)};
  const ms=finMonths();const k=finSum(A,today);
- add('Сводка',['Месяц','Продажи (минус возвраты)','Обмены','Получено денег','Закуп (приход)','Оплачено поставщикам','Расходы','Прибыль'],[...ms.map(m=>[m.label,Math.round(m.net),Math.round(m.exch),Math.round(m.got),Math.round(m.buy),Math.round(m.spay),Math.round(m.exp),Math.round(m.profit)]),[],['ИТОГО за всё время',Math.round(k.net),Math.round(k.exch),Math.round(k.got),Math.round(k.buy),Math.round(k.spay),Math.round(k.exp),Math.round(k.profit)],['Магазины должны нам сейчас',Math.round(k.cdebt)],['Мы должны поставщикам сейчас',Math.round(k.sdebt)],['Обновлено',today+' '+hm()]],[30,22,14,18,18,20,14,16],[1,2,3,4,5,6,7]);
+ add('Сводка',['Месяц','Продано','Обмены по себестоимости','Получено денег','Закуп (приход)','Оплачено поставщикам','Расходы','Прибыль'],[...ms.map(m=>[m.label,Math.round(m.net),Math.round(m.exch),Math.round(m.got),Math.round(m.buy),Math.round(m.spay),Math.round(m.exp),Math.round(m.profit)]),[],['ИТОГО за всё время',Math.round(k.net),Math.round(k.exch),Math.round(k.got),Math.round(k.buy),Math.round(k.spay),Math.round(k.exp),Math.round(k.profit)],['Магазины должны нам сейчас',Math.round(k.cdebt)],['Мы должны поставщикам сейчас',Math.round(k.sdebt)],['Обновлено',today+' '+hm()]],[30,22,14,18,18,20,14,16],[1,2,3,4,5,6,7]);
  const vr=jRows('visits',tr).sort((a,b)=>(a.date+a.at).localeCompare(b.date+b.at));
- add('Продажи',['Дата','Время','Экспедитор','Магазин','Отгружено','Обмен','Возврат','К оплате','Наличные','Kaspi / перевод','В долг','Подпись'],vr.map(r=>[r.date,r.at,r.staff,r.client,Math.round(r.sold),Math.round(r.exch),Math.round(r.ret),Math.round(r.sold-r.ret),Math.round(r.cash),Math.round(r.card),Math.round(r.debt),r.signed]),[12,8,20,30,14,12,12,14,14,16,12,9],[4,5,6,7,8,9,10]);
- add('Продажи по товарам',['Дата','Экспедитор','Магазин','Товар','Шт','Цена','Сумма','Обмен шт','Возврат шт','Причина'],jRows('lines',tr).sort((a,b)=>a.date.localeCompare(b.date)).map(r=>[r.date,r.staff,r.client,r.prod,r.q,Math.round(r.price),Math.round(r.sum),r.xq,r.rq,r.why]),[12,20,30,30,8,10,14,10,10,24],[5,6]);
+ add('Продажи',['Дата','Время','Экспедитор','Магазин','Продано','Обмен по себестоимости','Наличка','Перевод','QR','Удалёнка','В долг','Подпись'],vr.map(r=>[r.date,r.at,r.staff,r.client,Math.round(r.sold),Math.round(r.exch),Math.round(r.cash),Math.round(r.card),Math.round(r.qr),Math.round(r.rem),Math.round(r.debt),r.signed]),[12,8,20,30,14,14,12,12,12,12,12,9],[4,5,6,7,8,9,10]);
+ add('Продажи по товарам',['Дата','Экспедитор','Магазин','Товар','Шт','Цена','Сумма','Обмен шт','Обмен по себестоимости','Причина'],jRows('lines',tr).sort((a,b)=>a.date.localeCompare(b.date)).map(r=>[r.date,r.staff,r.client,r.prod,r.q,Math.round(r.price),Math.round(r.sum),r.xq,Math.round(r.xs),r.why]),[12,20,30,30,8,10,14,10,14,24],[5,6,8]);
  add('Оплаты долгов магазинов',['Дата','Магазин','Сумма','Комментарий'],Object.values(D.Y).sort((a,b)=>String(a.date).localeCompare(String(b.date))).map(y=>[y.date,D.C[y.c]?.n||'Клиент удалён',Math.round(num(y.sum)),y.note||'']),[12,32,14,30],[2]);
  const dbt=debts();add('Долги магазинов',['Магазин','Адрес','Телефон','Экспедитор','Долг сейчас'],sortN(D.C).map(c=>[c.n,c.a||'',c.ph||'',D.S[c.staff]?.n||'',Math.round(dbt[c.id]||0)]),[32,32,18,20,16],[4]);
  add('Закуп и оплаты',['Дата','Поставщик','БИН / ИИН','Операция','Документ','Сумма','Способ','Комментарий'],Object.values(D.SO).sort((a,b)=>a.date.localeCompare(b.date)).map(o=>[o.date,supName(o.s),D.SU[o.s]?.bin||'',o.kind==='pay'?'Оплата':'Приход',o.doc||'',Math.round(num(o.sum)),o.how||'',o.note||'']),[12,30,16,10,18,14,16,30],[5]);
  const sb=supBal();add('Поставщики',['Поставщик','БИН / ИИН','Телефон','Приход всего','Оплачено','Наш долг','Комментарий'],sortN(D.SU).map(x=>{const a=sb[x.id]||{buy:0,pay:0};return[x.n,x.bin||'',x.ph||'',Math.round(a.buy),Math.round(a.pay),Math.round(a.buy-a.pay),x.note||'']}),[30,16,18,16,14,14,30],[3,4,5]);
  add('Расходы',['Дата','Статья','Сумма','Способ','Экспедитор / машина','Документ','Комментарий'],Object.values(D.EX).sort((a,b)=>a.date.localeCompare(b.date)).map(o=>[o.date,o.cat,Math.round(num(o.sum)),o.how||'',D.S[o.staff]?[D.S[o.staff].n,D.S[o.staff].car].filter(Boolean).join(', '):'',o.doc||'',o.note||'']),[12,24,14,16,24,18,30],[2]);
  const kc=sortN(D.S).map(s=>{const c=calc(tr.filter(t=>t.staff===s.id));return[s.n,Math.round(c.plan),Math.round(c.sold),Math.round(pct(c.sold,c.plan)),c.done,c.stops,Math.round(pct(c.paid,c.owed)),Math.round(c.ex),Math.round(pct(c.ex,c.sold))]}).filter(r=>r[5]);
- add('Экспедиторы',['Экспедитор','План','Факт','% плана','Точек пройдено','Точек всего','Сбор денег %','Обмены и возвраты','Обмены %'],kc,[24,14,14,10,14,12,14,18,10],[1,2,7]);
+ add('Экспедиторы',['Экспедитор','План','Продано','% плана','Точек пройдено','Точек всего','Сбор денег %','Обмены по себестоимости','Обмены %'],kc,[24,14,14,10,14,12,14,18,10],[1,2,7]);
  return X.write(wb,{type:'array',bookType:'xlsx',compression:true})}
 let xBusy=false,xVer=-1,xH=null;
 async function xlsxUpdate(pick,auto){if(xBusy)return;xBusy=true;try{
@@ -595,14 +601,14 @@ function periodBar(){const[a0,b0]=allRange();const mStart=today.slice(0,8)+'01';
  const P=[['Сегодня',today,today],['7 дней',addDays(today,-6),today],['Месяц',mStart,today],['Всё время',a0,b0]];
  return `<div class="chips" style="margin:0 0 12px">${P.map(([l,a,b])=>`<button data-per="${a}|${b}" class="${rFrom===a&&rTo===b?'on':''}">${l}</button>`).join('')}</div>`}
 let jView='visits',jStaff='',jQ='',jSort={k:'date',d:-1},jLimit=300,jQT=0;
-const JC={visits:[['date','Дата','t'],['at','Время','t'],['staff','Экспедитор','t'],['client','Клиент','t'],['sold','Отгружено','m'],['exch','Обмен','m'],['ret','Возврат','m'],['cash','Наличные','m'],['card','Перевод','m'],['debt','В долг','m'],['signed','Подпись','t']],
- lines:[['date','Дата','t'],['staff','Экспедитор','t'],['client','Клиент','t'],['prod','Товар','t'],['q','Шт','n'],['price','Цена','m'],['sum','Сумма','m'],['xq','Обмен шт','n'],['rq','Возврат шт','n'],['why','Причина','t']]};
+const JC={visits:[['date','Дата','t'],['at','Время','t'],['staff','Экспедитор','t'],['client','Клиент','t'],['sold','Продано','m'],['exch','Обмен (себест.)','m'],['cash','Наличка','m'],['card','Перевод','m'],['qr','QR','m'],['rem','Удалёнка','m'],['debt','В долг','m'],['signed','Подпись','t']],
+ lines:[['date','Дата','t'],['staff','Экспедитор','t'],['client','Клиент','t'],['prod','Товар','t'],['q','Шт','n'],['price','Цена','m'],['sum','Сумма','m'],['xq','Обмен шт','n'],['xs','Обмен (себест.)','m'],['why','Причина','t']]};
 function jRows(view,tr){const ck=view+'|'+ver+'|'+tr.map(t=>t.id).join(',').length+'|'+tr.length+'|'+(tr[0]?.id||'');if(jc.k===ck)return jc.v.slice();const out=[];
  for(const t of tr){const V=D.R[t.id]?.v||{};const sn=D.S[t.staff]?.n||'';
   for(const[c,v]of Object.entries(V)){if(!v.done)continue;const cn=D.C[c]?.n||'Клиент удалён';
-   if(view==='visits')out.push({date:t.date,at:v.at||'',staff:sn,client:cn,sold:sumQ(v.del,v),exch:retSum(v.ret,'обмен',v),ret:retSum(v.ret,'возврат',v),cash:num(v.pay?.cash),card:num(v.pay?.card),debt:num(v.pay?.debt),signed:v.signed?'да':'нет',trip:t.id,cid:c,fixed:!!v.fix});
+   if(view==='visits')out.push({date:t.date,at:v.at||'',staff:sn,client:cn,sold:soldOf(v),exch:exCost(v.ret,v),cash:num(v.pay?.cash),card:num(v.pay?.card),qr:num(v.pay?.qr),rem:num(v.pay?.rem),debt:num(v.pay?.debt),signed:v.signed?'да':'нет',trip:t.id,cid:c,fixed:!!v.fix});
    else{const ids=new Set([...Object.keys(v.del||{}),...(v.ret||[]).map(x=>x.p)]);
-    for(const p of ids){const rs=(v.ret||[]).filter(x=>x.p===p);const q=num(v.del?.[p]);out.push({date:t.date,staff:sn,client:cn,prod:pname(p),q,price:price(p,v),sum:q*price(p,v),xq:rs.filter(x=>x.k==='обмен').reduce((a,x)=>a+x.q,0),rq:rs.filter(x=>x.k==='возврат').reduce((a,x)=>a+x.q,0),why:[...new Set(rs.map(x=>x.r))].join(', ')})}}}}
+    for(const p of ids){const rs=(v.ret||[]).filter(x=>x.p===p);const q=num(v.del?.[p]);out.push({date:t.date,staff:sn,client:cn,prod:pname(p),q,price:price(p,v),sum:q*price(p,v),xq:rs.filter(x=>x.k==='обмен').reduce((a,x)=>a+x.q,0),xs:exCost(rs,v),why:[...new Set(rs.map(x=>x.r))].join(', ')})}}}}
  jc={k:ck,v:out};return out.slice()}
 function jData(){let tr=tripsIn(rFrom,rTo,jStaff||null);let rows=jRows(jView,tr);const q=jQ.trim().toLowerCase();
  if(q)rows=rows.filter(r=>Object.values(r).join(' ').toLowerCase().includes(q));
@@ -624,18 +630,18 @@ OV.reports=()=>{
  const rows=sortN(D.S).map(s=>({s,c:calc(tr.filter(t=>t.staff===s.id))})).filter(x=>x.c.stops);
  const mx=Math.max(1,...Object.values(k.rs)),lim=num(D.cfg.exLimit);
  return `<div class="bar0"><h1 style="margin:0;flex:1 1 260px">Отчёты</h1><div class="f"><label for="rf">С</label><input type="date" id="rf" value="${rFrom}"></div><div class="f"><label for="rt">По</label><input type="date" id="rt" value="${rTo}"></div><button class="btn" data-act="xlsx">Скачать в Excel</button></div>${periodBar()}
- <div class="tiles"><div class="tile"><small>План отгрузки</small><b>${fmt(k.plan)}</b></div><div class="tile"><small>Отгружено</small><b>${fmt(k.sold)}</b></div><div class="tile"><small>Выполнение</small><b>${p1(pct(k.sold,k.plan))}</b></div><div class="tile"><small>Обмены и возвраты</small><b class="${pct(k.ex,k.sold)>lim?'bad':'ok'}">${p1(pct(k.ex,k.sold))}</b></div></div>
+ <div class="tiles"><div class="tile"><small>План продаж</small><b>${fmt(k.plan)}</b></div><div class="tile"><small>Продано</small><b>${fmt(k.sold)}</b></div><div class="tile"><small>Выполнение</small><b>${p1(pct(k.sold,k.plan))}</b></div><div class="tile"><small>Обмены (по себест.)</small><b class="${pct(k.ex,k.sold)>lim?'bad':'ok'}">${p1(pct(k.ex,k.sold))}</b></div></div>
  <h3>KPI экспедиторов</h3>
  <div class="scroll"><table><thead><tr><th>Экспедитор</th><th class="n">План</th><th class="n">Факт</th><th class="n">% плана</th><th class="n">Точки</th><th class="n">Точность</th><th class="n">Сбор денег</th><th class="n">Обмены</th></tr></thead><tbody>
  ${rows.map(({s,c})=>{const ex=pct(c.ex,c.sold);return `<tr><td><b>${esc(s.n)}</b></td><td class="n">${fmt(c.plan)}</td><td class="n">${fmt(c.sold)}</td><td class="n">${p1(pct(c.sold,c.plan))}</td><td class="n">${c.done}/${c.stops}</td><td class="n">${p1(pct(c.hit,c.ordered))}</td><td class="n">${p1(pct(c.paid,c.owed))}</td><td class="n ${ex>lim?'bad':'ok'}">${p1(ex)}</td></tr>`}).join('')||'<tr><td colspan="8" class="empty">За период маршрутов нет.</td></tr>'}
  </tbody></table></div>
  ${shortTable()}<div class="cols"><div><h3>Продажи по товарам</h3><div class="scroll"><table><thead><tr><th>Товар</th><th class="n">Шт</th><th class="n">Сумма</th><th class="n">Обмены</th></tr></thead><tbody>
  ${Object.entries(k.bp).sort((a,b)=>b[1].s-a[1].s).map(([p,b])=>`<tr><td>${esc(pname(p))}</td><td class="n">${b.q}</td><td class="n">${fmt(b.s)}</td><td class="n ${pct(b.x,b.s)>lim?'bad':''}">${b.s?p1(pct(b.x,b.s)):'—'}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">Нет продаж.</td></tr>'}</tbody></table></div></div>
- <div><h3>Причины обменов и возвратов</h3>${Object.entries(k.rs).sort((a,b)=>b[1]-a[1]).map(([r,v])=>`<div class="kpi" style="border:0;padding:6px 0"><div class="hd"><span>${esc(r)}</span><b>${fmt(v)}</b></div><div class="kb"><i class="bad" style="width:${v/mx*100}%"></i></div></div>`).join('')||'<p class="empty">Обменов нет.</p>'}</div></div>
+ <div><h3>Причины обменов (по себестоимости)</h3>${Object.entries(k.rs).sort((a,b)=>b[1]-a[1]).map(([r,v])=>`<div class="kpi" style="border:0;padding:6px 0"><div class="hd"><span>${esc(r)}</span><b>${fmt(v)}</b></div><div class="kb"><i class="bad" style="width:${v/mx*100}%"></i></div></div>`).join('')||'<p class="empty">Обменов нет.</p>'}</div></div>
  <p class="note">Точность — доля заказа, отгруженная ровно по заявке. Сбор денег — получено от суммы визитов вместе с долгом точки на момент визита.</p>`;};
 OV.settings=()=>`<h1>Настройки</h1><div class="cols"><div>
  <div class="f"><label for="sCur">Валюта</label><input id="sCur" value="${esc(D.cfg.cur)}"></div>
- <div class="f" style="margin-top:10px"><label for="sEx">Норма обменов и возвратов, % от отгрузки</label><input id="sEx" inputmode="decimal" value="${esc(D.cfg.exLimit)}"></div>
+ <div class="f" style="margin-top:10px"><label for="sEx">Норма обменов, % от продаж (обмен по себестоимости)</label><input id="sEx" inputmode="decimal" value="${esc(D.cfg.exLimit)}"></div>
  <div class="f" style="margin-top:10px"><label for="sCity">Город для поиска адресов в навигаторе</label><input id="sCity" placeholder="например, Кызылорда" value="${esc(D.cfg.city||'')}"></div>
  <div class="f" style="margin-top:10px"><label for="sR">Причины обмена, через запятую</label><input id="sR" value="${esc((D.cfg.reasons||[]).join(', '))}"></div>
  <div class="f" style="margin-top:10px"><label for="sEc">Статьи расходов, через запятую</label><input id="sEc" value="${esc(ecats().join(', '))}"></div>
@@ -661,8 +667,8 @@ function parseGeo(t,old){const m=String(t||'').match(/(-?\d+(?:[.,]\d+)?)\s*[,; 
 function editClient(id){const c=D.C[id]||{};modal(id?'Клиент':'Новый клиент',[{k:'n',l:'Название',v:c.n},{k:'a',l:'Адрес',v:c.a},{k:'ph',l:'Телефон',v:c.ph},{k:'staff',l:'Экспедитор',v:c.staff,opts:staffOpts()},{k:'debt0',l:'Начальный долг (перенос из Excel)',v:c.debt0||0,t:'number'},{k:'g',l:'Координаты для навигатора (широта, долгота)',v:Array.isArray(c.g)?c.g[0]+', '+c.g[1]:''},{k:'closed',l:'Статус',v:c.closed?'1':'0',opts:[['0','Работает'],['1','Закрыт / больше не работаем (убрать из маршрутов)']]}],
  async o=>{if(!o.n){toast('Введите название');throw 0}await put('clients/'+(id||uid()),{...clean(c),n:o.n,a:o.a,ph:o.ph,staff:o.staff,debt0:num(o.debt0),closed:o.closed==='1',g:parseGeo(o.g,c.g)})},
  id?`<button class="btn red" data-act="delc|${esc(id)}">Удалить клиента</button>`:'');}
-function editProd(id){const p=D.P[id]||{};modal(id?'Товар':'Новый товар',[{k:'n',l:'Название',v:p.n},{k:'u',l:'Единица',v:p.u||'шт'},{k:'p',l:'Цена, '+D.cfg.cur,v:p.p||'',t:'number'},{k:'active',l:'Статус',v:p.active===false?'0':'1',opts:[['1','В продаже'],['0','Скрыт']]}],
- async o=>{if(!o.n){toast('Введите название');throw 0}await put('products/'+(id||uid()),{...clean(p),n:o.n,u:o.u||'шт',p:num(o.p),active:o.active==='1'})});}
+function editProd(id){const p=D.P[id]||{};modal(id?'Товар':'Новый товар',[{k:'n',l:'Название',v:p.n},{k:'u',l:'Единица',v:p.u||'шт'},{k:'p',l:'Цена, '+D.cfg.cur,v:p.p||'',t:'number'},{k:'c',l:'Себестоимость (закупочная цена), '+D.cfg.cur,v:p.c??'',t:'number'},{k:'active',l:'Статус',v:p.active===false?'0':'1',opts:[['1','В продаже'],['0','Скрыт']]}],
+ async o=>{if(!o.n){toast('Введите название');throw 0}await put('products/'+(id||uid()),{...clean(p),n:o.n,u:o.u||'шт',p:num(o.p),c:o.c===''||o.c==null?null:num(o.c),active:o.active==='1'})});}
 function editStaff(id){const s=D.S[id]||{};modal(id?'Экспедитор':'Новый экспедитор',[{k:'n',l:'Имя',v:s.n},{k:'car',l:'Машина',v:s.car},{k:'ph',l:'Телефон',v:s.ph}],
  async o=>{if(!o.n){toast('Введите имя');throw 0}await put('staff/'+(id||uid()),{...clean(s),n:o.n,car:o.car,ph:o.ph})});}
 let ut;function undoBar(t,fn){const e=$('undo');$('undoT').textContent=t;e.classList.add('on');clearTimeout(ut);$('undoB').onclick=async()=>{clearTimeout(ut);e.classList.remove('on');await fn()};ut=setTimeout(()=>e.classList.remove('on'),10000)}
@@ -670,9 +676,9 @@ async function delStaff(id){const s=D.S[id];if(!s)return;const snap=clean(s),nm=
 function payModal(c){const d=debtOf(c);modal('Оплата долга в офисе: '+(D.C[c]?.n||''),[{k:'sum',l:'Сумма, '+D.cfg.cur+' · долг сейчас '+fmt(d),t:'number',v:Math.max(0,d)},{k:'date',l:'Дата',t:'date',v:today},{k:'note',l:'Комментарий',v:''}],
  async o=>{const s=num(o.sum);if(s<=0){toast('Введите сумму');throw 0}await put('pays/'+uid(),{c,sum:s,date:o.date,note:o.note})});}
 function importModal(kind){
- modal(kind==='C'?'Вставить клиентов из Excel':'Вставить товары из Excel',[{k:'txt',l:kind==='C'?'Столбцы по порядку: Название, Адрес, Телефон, Долг':'Столбцы по порядку: Название, Цена, Единица',area:1,ph:'Выделите строки в Excel, скопируйте и вставьте сюда'}],
+ modal(kind==='C'?'Вставить клиентов из Excel':'Вставить товары из Excel',[{k:'txt',l:kind==='C'?'Столбцы по порядку: Название, Адрес, Телефон, Долг':'Столбцы по порядку: Название, Цена, Единица, Себестоимость',area:1,ph:'Выделите строки в Excel, скопируйте и вставьте сюда'}],
  async o=>{const rows=o.txt.split(/\r?\n/).map(l=>l.split(/\t|;/).map(x=>x.trim())).filter(r=>r[0]&&!/^назв/i.test(r[0]));if(!rows.length){toast('Нет строк');throw 0}
-  let n=0;for(const r of rows){if(kind==='C')await put('clients/'+uid(),{n:r[0],a:r[1]||'',ph:r[2]||'',debt0:num(r[3]||0),staff:''});else await put('products/'+uid(),{n:r[0],p:num(r[1]||0),u:r[2]||'шт',active:true});n++}
+  let n=0;for(const r of rows){if(kind==='C')await put('clients/'+uid(),{n:r[0],a:r[1]||'',ph:r[2]||'',debt0:num(r[3]||0),staff:''});else await put('products/'+uid(),{n:r[0],p:num(r[1]||0),u:r[2]||'шт',...(r[3]?{c:num(r[3])}:{}),active:true});n++}
   toast('Добавлено: '+n)});}
 /* ---------- EXCEL ---------- */
 let XL=null;
@@ -682,7 +688,7 @@ async function xlsxExport(){
  toast('Готовлю Excel…');let X;try{X=await loadXL()}catch(e){toast('Не удалось загрузить модуль Excel, проверьте связь');return}
  const tr=tripsIn(rFrom,rTo,jStaff||null),wb=X.utils.book_new();
  const add=(name,aoa,w)=>{const ws=X.utils.aoa_to_sheet(aoa);ws['!cols']=(w||aoa[0].map(()=>16)).map(x=>({wch:x}));X.utils.book_append_sheet(wb,ws,name)};
- const kc=[['n','Экспедитор','t'],['plan','План','m'],['sold','Факт','m'],['pp','% плана','n'],['done','Точек пройдено','n'],['stops','Точек всего','n'],['acc','Точность %','n'],['col','Сбор денег %','n'],['ex','Обмены и возвраты','m'],['exp','Обмены %','n']];
+ const kc=[['n','Экспедитор','t'],['plan','План','m'],['sold','Продано','m'],['pp','% плана','n'],['done','Точек пройдено','n'],['stops','Точек всего','n'],['acc','Точность %','n'],['col','Сбор денег %','n'],['ex','Обмены по себестоимости','m'],['exp','Обмены %','n']];
  const kr=sortN(D.S).map(s=>{const c=calc(tr.filter(t=>t.staff===s.id));return{n:s.n,plan:c.plan,sold:c.sold,pp:pct(c.sold,c.plan),done:c.done,stops:c.stops,acc:pct(c.hit,c.ordered),col:pct(c.paid,c.owed),ex:c.ex,exp:pct(c.ex,c.sold)}}).filter(r=>r.stops);
  add('KPI',AOA(kc,kr),[26,14,14,10,14,12,12,14,16,10]);
  add('Визиты',AOA(JC.visits,jRows('visits',tr).sort((a,b)=>(a.date+a.at).localeCompare(b.date+b.at))),[12,8,24,30,14,12,12,14,14,14,9]);
@@ -695,7 +701,7 @@ async function xlsxExport(){
 async function xlsxTemplate(){let X;try{X=await loadXL()}catch(e){toast('Нет связи');return}const wb=X.utils.book_new();
  const add=(n,a)=>{const ws=X.utils.aoa_to_sheet(a);ws['!cols']=a[0].map(()=>({wch:28}));X.utils.book_append_sheet(wb,ws,n)};
  add('Экспедиторы',[['Имя','Машина (номер)','Телефон'],['Пример: Ержан Ахметов','123 ABC 11','+7 700 123-45-67']]);
- add('Товары',[['Название','Цена, ₸','Единица'],['Пример: Молоко 3,2% 1 л',540,'шт']]);
+ add('Товары',[['Название','Цена, ₸','Единица','Себестоимость, ₸'],['Пример: Молоко 3,2% 1 л',540,'шт',430]]);
  add('Клиенты',[['Название точки','Адрес','Телефон','Экспедитор','Начальный долг, ₸'],['Пример: Магазин «Колосок»','ул. Садовая, 14','+7 700 000-00-01','Пример: Ержан Ахметов',15000]]);
  const dl=await claude.use('downloads').catch(()=>null);if(dl){try{await dl.save({filename:'Рейс шаблон загрузки.xlsx',data:X.write(wb,{type:'array',bookType:'xlsx'})})}catch(e){}}}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -712,7 +718,7 @@ async function xlsxImport(file){
  const prog=()=>{n++;if(n%10===0||n===all)toast(`Загружаю: ${n} из ${all}`)};
  try{
   for(const r of S){const nm=String(r[0]).trim(),old=sm[key(nm)];const id=old?.id||uid();const doc={...clean(old),n:nm,car:String(r[1]||'').trim(),ph:String(r[2]||'').trim()};sm[key(nm)]={...doc,id};await putRetry('staff/'+id,doc);prog()}
-  for(const r of P){const nm=String(r[0]).trim(),old=pm[key(nm)];const id=old?.id||uid();await putRetry('products/'+id,{...clean(old),n:nm,p:num(r[1]),u:String(r[2]||'шт').trim()||'шт',active:true});prog()}
+  for(const r of P){const nm=String(r[0]).trim(),old=pm[key(nm)];const id=old?.id||uid();await putRetry('products/'+id,{...clean(old),n:nm,p:num(r[1]),u:String(r[2]||'шт').trim()||'шт',...(String(r[3]??'').trim()!==''?{c:num(r[3])}:{}),active:true});prog()}
   for(const r of C){const nm=String(r[0]).trim(),old=cm[key(nm)];const id=old?.id||uid();const st=sm[key(r[3])]?.id||old?.staff||'';
    await putRetry('clients/'+id,{...clean(old),n:nm,a:String(r[1]||'').trim(),ph:String(r[2]||'').trim(),staff:st,debt0:num(r[4])});prog()}
   toast(`Готово: экспедиторов ${S.length}, товаров ${P.length}, клиентов ${C.length}`);
@@ -723,8 +729,8 @@ const queue=()=>LS.get('reys.queue',[]);
 function myTrip(){return myStaff?planFor(dDate,myStaff):null}
 function myRun(){const t=myTrip();if(!t)return{};const q={};for(const x of queue())if(x.trip===t.id)q[x.c]=x.v;return{...(D.R[t.id]?.v||{}),...q}}
 function stock(extra){const t=myTrip();const st={...(t?.load||{})};
- for(const v of Object.values(myRun())){if(!v.done)continue;for(const[k,q]of Object.entries(v.del||{}))st[k]=(st[k]||0)-q;for(const r of v.ret||[])if(r.k==='обмен')st[r.p]=(st[r.p]||0)-r.q}
- if(extra&&!extra.done){for(const[k,q]of Object.entries(extra.del))st[k]=(st[k]||0)-q;for(const r of extra.ret)if(r.k==='обмен')st[r.p]=(st[r.p]||0)-r.q}
+ for(const v of Object.values(myRun())){if(!v.done)continue;for(const[k,q]of Object.entries(v.del||{}))st[k]=(st[k]||0)-q;for(const r of v.ret||[])if(r.k==='обмен')st[r.p]=(st[r.p]||0)-(r.f??r.q)}
+ if(extra&&!extra.done){for(const[k,q]of Object.entries(extra.del))st[k]=(st[k]||0)-q;for(const r of extra.ret)if(r.k==='обмен')st[r.p]=(st[r.p]||0)-(r.f??r.q)}
  return st;}
 const dCalc=()=>{const t=myTrip();return t?calc([t],myRun()):null};
 const ic={route:'<path d="M6 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/><path d="M8 17h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7"/>',van:'<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="17.5" r="1.6"/><circle cx="17" cy="17.5" r="1.6"/>',cash:'<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',kpi:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'};
@@ -737,24 +743,24 @@ function drvView(){
 function dRoute(){
  const t=myTrip();const note=dDate<today?'<div class="box" style="margin-bottom:10px">Это прошлый день — только просмотр. Исправить визит может офис.</div>':dDate>today?'<div class="box" style="margin-bottom:10px">Это будущий день — маршрут для просмотра.</div>':'';if(!t)return `<h2>На ${esc(dLabel(dDate))} маршрута нет</h2><p class="m" style="font-size:15px">Офис ещё не назначил маршрут. Он появится здесь сам.</p>`;
  const V=myRun(),k=dCalc();const nx=dDate===today?(t.stops||[]).find(s=>!V[s.c]?.done):null;
- return `${note}<div class="prog"><div class="row"><div><small>Пройдено точек</small><div class="big">${k.done} из ${k.stops}</div></div><div style="text-align:right"><small>Отгружено</small><div style="font-weight:700;font-size:18px;white-space:nowrap">${fmt(k.sold)}</div></div></div>
+ return `${note}<div class="prog"><div class="row"><div><small>Пройдено точек</small><div class="big">${k.done} из ${k.stops}</div></div><div style="text-align:right"><small>Продано</small><div style="font-weight:700;font-size:18px;white-space:nowrap">${fmt(k.sold)}</div></div></div>
  <div class="strip">${(t.stops||[]).map(s=>`<span class="${V[s.c]?.done?'d':s===nx?'n':''}"></span>`).join('')}</div></div>
  ${(t.stops||[]).map((s,i)=>{const v=V[s.c],dn=v?.done,c=D.C[s.c]||{},d0=debtOf(s.c);
   const right=dn?`<div class="amt">${fmt(paidOf(v))}</div><span class="tag g">${esc(v.at)}</span>`:`<div class="amt">${fmt(sumQ(s.o))}</div>${d0>0?`<span class="tag">долг ${fmt(d0)}</span>`:''}`;
   return `<div class="stopw"><button class="stop ${dn?'done':s===nx?'next':''}" data-open="${esc(s.c)}"><span class="num">${dn?'✓':i+1}</span><span><b>${esc(c.n||'Клиент')}</b><span class="m">${esc(c.a||'')}</span></span><span>${right}</span></button>${dn?'':`<button class="go" data-go="${esc(s.c)}" aria-label="Поехать: ${esc(c.n||'')}"><svg viewBox="0 0 24 24"><path d="M3 11l18-8-8 18-2-8z"/></svg>Поехать</button>`}</div>`}).join('')}
- ${nx||dDate!==today?'':'<div class="good">Маршрут пройден. Сдайте кассу и выгрузите возвраты на складе.</div>'}`;}
+ ${nx||dDate!==today?'':'<div class="good">Маршрут пройден. Сдайте кассу и выгрузите брак с обменов на складе.</div>'}`;}
 function dVan(){
  const t=myTrip();if(!t)return '<p class="empty">Маршрута нет.</p>';const st=stock(),V=myRun();const need={},rv={},sold={},exq={};
  for(const sp of t.stops||[])if(!V[sp.c]?.done)for(const[k,q]of Object.entries(sp.o||{}))need[k]=(need[k]||0)+num(q);
- for(const v of Object.values(V))if(v.done){for(const[k,q]of Object.entries(v.del||{}))sold[k]=(sold[k]||0)+num(q);for(const r of v.ret||[]){rv[r.p+'|'+r.r]=(rv[r.p+'|'+r.r]||0)+r.q;if(r.k==='обмен')exq[r.p]=(exq[r.p]||0)+num(r.q)}}
+ for(const v of Object.values(V))if(v.done){for(const[k,q]of Object.entries(v.del||{}))sold[k]=(sold[k]||0)+num(q);for(const r of v.ret||[]){rv[r.p+'|'+r.r]=(rv[r.p+'|'+r.r]||0)+r.q;if(r.k==='обмен')exq[r.p]=(exq[r.p]||0)+num(r.f??r.q)}}
  const ids=[...new Set([...Object.keys(t.load||{}),...Object.keys(need),...Object.keys(sold),...Object.keys(exq)])].filter(p=>D.P[p]||t.load?.[p]);
  const fix=D.R[t.id]?.loadFix;
  return `<div class="bar0" style="margin:0 0 6px"><h2 style="margin:0;flex:1">Товар в машине</h2><button class="ib" data-act="vanload">Изменить загрузку</button></div>
  <p class="m" style="margin:0 0 8px">${fix?'Загрузка указана экспедитором.':'Загрузка рассчитана по заказам с запасом. Если утром загрузили другое количество — нажмите «Изменить загрузку».'}</p>
- ${ids.map(p=>{const left=st[p]||0,short=(need[p]||0)>left;return `<div class="line"><div><b>${esc(pname(p))}</b><div class="m">Загружено ${t.load?.[p]||0} · отгружено ${sold[p]||0}${exq[p]?` · на обмен ${exq[p]}`:''} · нужно ещё ${need[p]||0}</div></div><div class="amt"><span class="${left<0?'bad':''}">${left} шт</span>${left<0?'<br><span class="tag">больше, чем загружено</span>':short?'<br><span class="tag">не хватит</span>':''}</div></div>`}).join('')||'<p class="empty">Загрузка не указана.</p>'}
- <h3>Возвраты и обмены в кузове</h3>${Object.entries(rv).map(([k,q])=>{const[p,r]=k.split('|');return `<div class="line"><div><b>${esc(pname(p))}</b><div class="m">${esc(r)}</div></div><div class="amt">${q} шт</div></div>`}).join('')||'<p class="empty">Пока нет.</p>'}
+ ${ids.map(p=>{const left=st[p]||0,short=(need[p]||0)>left;return `<div class="line"><div><b>${esc(pname(p))}</b><div class="m">Загружено ${t.load?.[p]||0} · продано ${sold[p]||0}${exq[p]?` · на обмен ${exq[p]}`:''} · нужно ещё ${need[p]||0}</div></div><div class="amt"><span class="${left<0?'bad':''}">${left} шт</span>${left<0?'<br><span class="tag">больше, чем загружено</span>':short?'<br><span class="tag">не хватит</span>':''}</div></div>`}).join('')||'<p class="empty">Загрузка не указана.</p>'}
+ <h3>Брак с обменов в кузове</h3>${Object.entries(rv).map(([k,q])=>{const[p,r]=k.split('|');return `<div class="line"><div><b>${esc(pname(p))}</b><div class="m">${esc(r)}</div></div><div class="amt">${q} шт</div></div>`}).join('')||'<p class="empty">Пока нет.</p>'}
  ${handBox(t)}
- <p class="note">Остаток = загружено − отгружено − отдано на обмен. Забранный брак лежит отдельно и в остаток не входит.</p>`;}
+ <p class="note">Остаток = загружено − продано − отдано на обмен. Забранный брак лежит отдельно и в остаток не входит.</p>`;}
 function handExp(t){const e=tripExp(t);return e}
 function handBox(t){const h=D.R[t.id]?.hand,e=handExp(t);
  if(!h)return `<div class="box" style="margin-top:14px"><b>Конец дня</b><br><span style="font-size:14px">Вернулись на склад? Пересчитайте свежий товар и брак в машине и сдайте машину — приложение сразу покажет расхождения.</span><button class="btn w" style="margin-top:10px" data-act="handover">Сдать машину</button></div>`;
@@ -777,8 +783,8 @@ function vanLoadModal(){const t=myTrip();if(!t)return;const L=t.load||{};
   const ref=db.doc('runs/'+t.id);try{const s0=await ref.get();if(s0.exists)await ref.update({load,loadFix:true});else await ref.set({date:t.date,staff:t.staff,stops:t.stops||[],load,loadFix:true})}catch(e){toast('Не удалось сохранить, проверьте связь');throw e}toast('Загрузка сохранена')},'<div class="m">Укажите, сколько штук фактически положили в машину. Остаток пересчитается.</div>')}
 function dCash(){
  const t=myTrip();if(!t)return '<p class="empty">Маршрута нет.</p>';const V=myRun(),k=dCalc();
- return `<h2>Касса</h2><div class="tiles" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div class="tile"><small>Наличные</small><b>${fmt(k.cash)}</b></div><div class="tile"><small>Переводы</small><b>${fmt(k.card)}</b></div><div class="tile"><small>Новые долги</small><b>${fmt(k.debtNew)}</b></div><div class="tile"><small>Сбор денег</small><b>${p1(pct(k.paid,k.owed))}</b></div></div>
- ${(t.stops||[]).filter(s=>V[s.c]?.done).map(s=>{const v=V[s.c];return `<div class="line"><div><b>${esc(D.C[s.c]?.n||'')}</b><div class="m">${esc(v.at)} · ${num(v.pay.cash)?'наличные':num(v.pay.card)?'перевод':'в долг'}${num(v.pay.debt)?' · долг '+fmt(v.pay.debt):''}</div></div><div class="amt">${fmt(paidOf(v))}</div></div>`}).join('')||'<p class="empty">Оплат пока нет.</p>'}
+ return `<h2>Касса</h2><div class="tiles" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div class="tile"><small>Наличка</small><b>${fmt(k.cash)}</b></div><div class="tile"><small>Перевод</small><b>${fmt(k.card)}</b></div><div class="tile"><small>QR</small><b>${fmt(k.qr)}</b></div><div class="tile"><small>Удалёнка</small><b>${fmt(k.rem)}</b></div><div class="tile"><small>Новые долги</small><b>${fmt(k.debtNew)}</b></div><div class="tile"><small>Сбор денег</small><b>${p1(pct(k.paid,k.owed))}</b></div></div>
+ ${(t.stops||[]).filter(s=>V[s.c]?.done).map(s=>{const v=V[s.c];return `<div class="line"><div><b>${esc(D.C[s.c]?.n||'')}</b><div class="m">${esc(v.at)} · ${payHow(v)}${num(v.pay.debt)?' · долг '+fmt(v.pay.debt):''}</div></div><div class="amt">${fmt(paidOf(v))}</div></div>`}).join('')||'<p class="empty">Оплат пока нет.</p>'}
  <div class="box" style="margin-top:14px">К сдаче наличными: <b>${fmt(k.cash)}</b></div>`;}
 function kRow(name,val,goal,low,fact){const okv=low?val<=goal:val>=goal;const w=Math.min(100,low?val/(goal*3)*100:val);const g=low?100/3:goal;
  return `<div class="kpi"><div class="hd"><span>${name}</span><b class="${okv?'ok':'bad'}">${p1(val)}</b></div><div class="kb"><i class="${okv?'':'bad'}" style="width:${w}%"></i><u style="left:${g}%"></u></div><div class="m">${fact} · цель ${low?'не выше':'от'} ${goal}%</div></div>`;}
@@ -786,19 +792,19 @@ let kP='day',kA=today,kB=today;
 function dKpi(){
  const bar=`<div class="chips" style="margin:0 0 12px">${[['day','За день'],['week','7 дней'],['month','Месяц'],['own','Свои даты']].map(([k,l])=>`<button data-kp="${k}" class="${kP===k?'on':''}">${l}</button>`).join('')}</div>`;
  if(kP==='day'){const k=dCalc();if(!k)return bar+'<p class="empty">На этот день маршрута нет. Выберите другой день вверху.</p>';
-  return `${bar}<h2>Мои показатели за ${esc(dLabel(dDate))}</h2>${kRow('Выполнение плана',pct(k.sold,k.plan),100,false,`${fmt(k.sold)} из ${fmt(k.plan)}`)}${kRow('Пройдено точек',pct(k.done,k.stops),100,false,`${k.done} из ${k.stops}`)}${kRow('Точность по заказу',pct(k.hit,k.ordered),98,false,'отгружено ровно по заявке')}${kRow('Сбор денег',pct(k.paid,k.owed),95,false,`${fmt(k.paid)} из ${fmt(k.owed)}`)}${kRow('Обмены и возвраты',pct(k.ex,k.sold),num(D.cfg.exLimit)||15,true,`${fmt(k.ex)} от отгрузки`)}<p class="note">Эти показатели идут в расчёт премии.</p>`}
+  return `${bar}<h2>Мои показатели за ${esc(dLabel(dDate))}</h2>${kRow('Выполнение плана',pct(k.sold,k.plan),100,false,`${fmt(k.sold)} из ${fmt(k.plan)}`)}${kRow('Пройдено точек',pct(k.done,k.stops),100,false,`${k.done} из ${k.stops}`)}${kRow('Точность по заказу',pct(k.hit,k.ordered),98,false,'отгружено ровно по заявке')}${kRow('Сбор денег',pct(k.paid,k.owed),95,false,`${fmt(k.paid)} из ${fmt(k.owed)}`)}${kRow('Обмены',pct(k.ex,k.sold),num(D.cfg.exLimit)||15,true,`${fmt(k.ex)} по себестоимости от продаж`)}<p class="note">Эти показатели идут в расчёт премии.</p>`}
  let a=kA,b=kB;if(kP==='week'){a=addDays(today,-6);b=today}if(kP==='month'){a=today.slice(0,8)+'01';b=today}
  const days=tripsIn(a,b,myStaff).filter(t=>t.date<=today).sort((x,y)=>y.date.localeCompare(x.date)).map(t=>({t,c:calc([t])})).filter(x=>x.c.done);const k=calc(days.map(x=>x.t));
  return `${bar}${kP==='own'?`<div class="bar0"><div class="f"><label for="kA">С</label><input type="date" id="kA" value="${kA}"></div><div class="f"><label for="kB">По</label><input type="date" id="kB" value="${kB}"></div></div>`:''}
  <h2>Мои показатели: ${esc(dLabel(a))} — ${esc(dLabel(b))}</h2>
- <div class="tiles" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div class="tile"><small>Отгружено</small><b>${fmt(k.sold)}</b></div><div class="tile"><small>Собрано денег</small><b>${fmt(k.cash+k.card)}</b></div><div class="tile"><small>Точек пройдено</small><b>${k.done} из ${k.stops}</b></div><div class="tile"><small>Обмены и возвраты</small><b class="${pct(k.ex,k.sold)>(num(D.cfg.exLimit)||15)?'bad':''}">${p1(pct(k.ex,k.sold))}</b></div></div>
- ${kRow('Выполнение плана',pct(k.sold,k.plan),100,false,`${fmt(k.sold)} из ${fmt(k.plan)}`)}${kRow('Сбор денег',pct(k.paid,k.owed),95,false,`${fmt(k.paid)} из ${fmt(k.owed)}`)}${kRow('Обмены и возвраты',pct(k.ex,k.sold),num(D.cfg.exLimit)||15,true,`${fmt(k.ex)} от отгрузки`)}
- <h3>По дням</h3>${days.map(({t,c})=>`<button class="line" style="width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);font:inherit;color:inherit" data-kday="${t.date}"><div><b>${esc(dLabel(t.date))}</b><div class="m">точек ${c.done} из ${c.stops} · обмен ${p1(pct(c.ex,c.sold))} · нал ${fmt(c.cash)} · Kaspi ${fmt(c.card)}${c.debtNew?' · в долг '+fmt(c.debtNew):''}</div></div><div class="amt">${fmt(c.sold)}</div></button>`).join('')||'<p class="empty">За эти дни визитов нет.</p>'}
+ <div class="tiles" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div class="tile"><small>Продано</small><b>${fmt(k.sold)}</b></div><div class="tile"><small>Собрано денег</small><b>${fmt(k.paid)}</b></div><div class="tile"><small>Точек пройдено</small><b>${k.done} из ${k.stops}</b></div><div class="tile"><small>Обмены</small><b class="${pct(k.ex,k.sold)>(num(D.cfg.exLimit)||15)?'bad':''}">${p1(pct(k.ex,k.sold))}</b></div></div>
+ ${kRow('Выполнение плана',pct(k.sold,k.plan),100,false,`${fmt(k.sold)} из ${fmt(k.plan)}`)}${kRow('Сбор денег',pct(k.paid,k.owed),95,false,`${fmt(k.paid)} из ${fmt(k.owed)}`)}${kRow('Обмены',pct(k.ex,k.sold),num(D.cfg.exLimit)||15,true,`${fmt(k.ex)} по себестоимости от продаж`)}
+ <h3>По дням</h3>${days.map(({t,c})=>`<button class="line" style="width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);font:inherit;color:inherit" data-kday="${t.date}"><div><b>${esc(dLabel(t.date))}</b><div class="m">точек ${c.done} из ${c.stops} · обмен ${p1(pct(c.ex,c.sold))} · получено ${fmt(c.paid)}${c.debtNew?' · в долг '+fmt(c.debtNew):''}</div></div><div class="amt">${fmt(c.sold)}</div></button>`).join('')||'<p class="empty">За эти дни визитов нет.</p>'}
  <p class="note">Считаются только рабочие дни, когда были визиты. Нажмите на день, чтобы открыть его маршрут, кассу и машину.</p>`}
 function openStop(c){
  const t=myTrip();if(!t)return;if(dDate!==today&&!myRun()[c]?.done){toast(dDate<today?'Этот визит не был закрыт. Исправить прошлый день может офис':'Визит можно открыть в день маршрута');return}cur={t,s:(t.stops||[]).find(x=>x.c===c)||{c,o:{}},c};const v=myRun()[c];
- if(v){draft=exInit(JSON.parse(JSON.stringify(v)))}else{draft=exSync({g:{...(cur.s.o||{})},t:{},rr:defR(),del:{},ret:[],pay:{cash:0,card:0,debt:0},signed:false,done:false})}
- step=v?.done?3:0;payM='cash';addP=prods()[0]?.id;addR=(D.cfg.reasons||DEF.reasons)[0];addQ=1;drawSheet();$('sheet').classList.add('open');}
+ if(v){draft=exInit(JSON.parse(JSON.stringify(v)))}else{draft=exSync({g:{...(cur.s.o||{})},t:{},rr:defR(),del:{},ret:[],pay:payOf('cash',0,0),signed:false,done:false})}
+ step=v?.done?3:0;payM=v?(PAYM.find(([k])=>num(v.pay?.[k]))?.[0]||(num(v.pay?.debt)?'debt':'cash')):'cash';addP=prods()[0]?.id;addR=(D.cfg.reasons||DEF.reasons)[0];addQ=1;drawSheet();$('sheet').classList.add('open');}
 function closeSheet(){$('sheet').classList.remove('open');cur=null;draft=null;render()}
 function drawSheet(){
  const c=D.C[cur.c]||{},ro=!!draft.done,d=due(draft),d0=debtOf(cur.c);
@@ -810,52 +816,52 @@ function drawSheet(){
 /* exchanges: two numbers per product — gave fresh / took back bad */
 const defR=()=>{const r=D.cfg.reasons||DEF.reasons;return r.includes('Брак')?'Брак':r[0]};
 function exInit(d){if(d.g&&d.t)return d;const g={},t={};for(const[k,q]of Object.entries(d.del||{}))g[k]=(g[k]||0)+num(q);
- for(const r of d.ret||[]){t[r.p]=(t[r.p]||0)+num(r.q);if(r.k==='обмен')g[r.p]=(g[r.p]||0)+num(r.q)}
+ for(const r of d.ret||[]){t[r.p]=(t[r.p]||0)+num(r.q);if(r.k==='обмен')g[r.p]=(g[r.p]||0)+num(r.f??r.q)}
  d.g=g;d.t=t;d.rr=d.rr||(d.ret||[])[0]?.r||defR();return d}
 function exSync(d){const del={},ret=[];for(const k of new Set([...Object.keys(d.g||{}),...Object.keys(d.t||{})])){const G=Math.max(0,num(d.g[k])),T=Math.max(0,num(d.t[k])),x=Math.min(G,T);
-  if(G-x)del[k]=G-x;if(x)ret.push({p:k,q:x,r:d.rr||defR(),k:'обмен'});if(T-x)ret.push({p:k,q:T-x,r:d.rr||defR(),k:'возврат'})}
+  if(G-x)del[k]=G-x;if(T)ret.push({p:k,q:T,f:x,r:d.rr||defR(),k:'обмен'})}
  d.del=del;d.ret=ret;return d}
 function stDel(ro,c){if(!ro)exInit(draft);else exInit(draft);
  const st=stock(draft),o=cur.s.o||{};const ids=[...new Set([...Object.keys(o),...Object.keys(draft.g),...Object.keys(draft.t)])];
- const ph=String(c.ph||'');const sold=sumQ(draft.del,draft),exS=retSum(draft.ret,'обмен',draft),rtS=retSum(draft.ret,'возврат',draft),lim=num(D.cfg.exLimit)||15,ex=pct(exS+rtS,sold);
+ const ph=String(c.ph||'');const sold=soldOf(draft),exS=exCost(draft.ret,draft),exQ=(draft.ret||[]).filter(r=>r.k==='обмен').reduce((a,r)=>a+num(r.q),0),lim=num(D.cfg.exLimit)||15,ex=pct(exS,sold);
  const cnt=(kind,k,q)=>ro?`<b style="font-size:18px">${q}</b>`:`<div class="qty"><button data-${kind}="${esc(k)}|-1" aria-label="Меньше">−</button><input class="qn" inputmode="numeric" data-${kind}i="${esc(k)}" value="${q}" aria-label="${kind==='g'?'Отдал':'Забрал'}"><button data-${kind}="${esc(k)}|1" aria-label="Больше">+</button></div>`;
  return `<div class="lnk"><button data-go="${esc(cur.c)}">Поехать / карта</button>${ph?`<a href="tel:${esc(ph.replace(/[^+\d]/g,''))}">${esc(ph)}</a>`:''}</div>
- ${ro?'':'<p class="m" style="margin:0 0 4px">Отдал — сколько свежего товара оставили в магазине. Забрал — сколько брака или просрочки забрали. Обмен и сумму приложение посчитает само.</p>'}
+ ${ro?'':'<p class="m" style="margin:0 0 4px">Отдал — сколько свежего товара оставили в магазине. Забрал — сколько брака или просрочки забрали. Обмен приложение посчитает само: весь забранный брак — это обмен.</p>'}
  ${ids.map(k=>{const G=num(draft.g[k]),T=num(draft.t[k]),oq=o[k]||0,x=Math.min(G,T);
-  const ex1=T?(x?`обмен ${x}`:'')+(G-x?(x?' · ':'')+`продажа ${G-x}`:'')+(T-x?(x||G-x?' · ':'')+`<span class="bad">возврат ${T-x} (минус ${fmt((T-x)*price(k,draft))})</span>`:''):'';
+  const ex1=T?`обмен ${T} шт`+(G-x?` · продажа ${G-x}`:''):'';
   return `<div class="gline"><b>${esc(pname(k))}</b><div class="m">${fmt(price(k,draft))} · заказ ${oq}${ro?'':` · в машине <span class="${(st[k]||0)<0?'bad':''}">${st[k]||0}</span>`}</div>
   <div class="gt"><div><small>Отдал</small>${cnt('g',k,G)}</div><div class="tk"><small>Забрал брак</small>${cnt('t',k,T)}</div></div>${ex1?`<div class="exl">${ex1}</div>`:''}</div>`}).join('')||'<p class="empty">Заказа нет.</p>'}
  ${ro?'':`<div class="f" style="margin-top:12px"><label for="addSale">Другой товар (допродажа или брак не из заказа)</label><select id="addSale"><option value="">Добавить товар…</option>${prods().filter(p=>!ids.includes(p.id)).map(p=>`<option value="${esc(p.id)}">${esc(p.n)} · в машине ${st[p.id]||0} шт</option>`).join('')}</select></div>`}
  ${Object.values(draft.t).some(q=>num(q)>0)?`<div class="m" style="margin-top:10px">Причина брака</div><div class="chips">${(D.cfg.reasons||DEF.reasons).map(r=>`<button data-rr="${esc(r)}" class="${draft.rr===r?'on':''}" ${ro?'disabled':''}>${esc(r)}</button>`).join('')}</div>
  <div class="${ex>lim?'warn':'good'}">Обмены на точке: ${p1(ex)} от продажи${ex>lim?` — выше нормы ${lim}%`:''}</div>`:''}
- <div class="box" style="margin-top:12px"><div class="tot"><span>Продажа</span><b>${fmt(sold)}</b></div>${exS?`<div class="tot"><span>Обмен (бесплатно)</span><b>${fmt(exS)}</b></div>`:''}${rtS?`<div class="tot"><span>Возврат</span><b>−${fmt(rtS)}</b></div>`:''}</div>`;}
+ <div class="box" style="margin-top:12px"><div class="tot"><span>Продано</span><b>${fmt(sold)}</b></div>${exQ?`<div class="tot"><span>Обмен (бесплатно для магазина)</span><b>${exQ} шт</b></div>`:''}</div>`;}
 function stRet(ro){
- const ex=pct(retSum(draft.ret,null,draft),sumQ(draft.del,draft)),lim=num(D.cfg.exLimit)||15;
- const list=draft.ret.map((r,i)=>`<div class="line"><div><b>${esc(pname(r.p))} · ${r.q} шт</b><div class="m">${esc(r.r)} · ${r.k==='обмен'?'заменено товаром':'минус из суммы'}</div></div>${ro?`<div class="amt">${fmt(r.q*price(r.p,draft))}</div>`:`<button class="ib bad" data-delr="${i}">Убрать</button>`}</div>`).join('');
- return `${list||'<p class="empty">Обменов и возвратов нет. Это лучший результат.</p>'}
+ const ex=pct(exCost(draft.ret,draft),soldOf(draft)),lim=num(D.cfg.exLimit)||15;
+ const list=draft.ret.map((r,i)=>`<div class="line"><div><b>${esc(pname(r.p))} · ${r.q} шт</b><div class="m">${esc(r.r)} · обмен</div></div>${ro?`<div class="amt">${r.q} шт</div>`:`<button class="ib bad" data-delr="${i}">Убрать</button>`}</div>`).join('');
+ return `${list||'<p class="empty">Обменов нет. Это лучший результат.</p>'}
  ${draft.ret.length?`<div class="${ex>lim?'warn':'good'}">Обмены на точке: ${p1(ex)} от отгрузки${ex>lim?`. Выше нормы ${lim}%: укажите точную причину, офис увидит её в отчёте.`:''}</div>`:''}
- ${ro?'':`<h3>Добавить</h3><div class="chips">${['обмен','возврат'].map(k=>`<button data-k="${k}" class="${addK===k?'on':''}">${k==='обмен'?'Обмен на такой же':'Возврат (минус из суммы)'}</button>`).join('')}</div>
+ ${ro?'':`<h3>Добавить</h3><div class="chips"><button data-k="обмен" class="on">Обмен на такой же</button></div>
  <div class="f"><label for="rp">Товар</label><select id="rp">${prods().map(p=>`<option value="${esc(p.id)}" ${addP===p.id?'selected':''}>${esc(p.n)}</option>`).join('')}</select></div>
  <div class="line" style="border:0"><span>Количество</span><div class="qty"><button data-aq="-1" aria-label="Меньше">−</button><span>${addQ}</span><button data-aq="1" aria-label="Больше">+</button></div></div>
  <div class="m">Причина</div><div class="chips">${(D.cfg.reasons||DEF.reasons).map(r=>`<button data-r="${esc(r)}" class="${addR===r?'on':''}">${esc(r)}</button>`).join('')}</div>
  <button class="btn alt w" data-act="addret">Добавить в акт</button>`}`;}
 function stPay(ro){
  const d=due(draft),p=draft.pay,d0=Math.max(0,debtOf(cur.c));
- if(ro)return `<div class="box">Наличные: <b>${fmt(p.cash)}</b><br>Перевод: <b>${fmt(p.card)}</b><br>В долг: <b>${fmt(p.debt)}</b></div>`;
+ if(ro)return `<div class="box">${PAYM.filter(([k])=>num(p[k])).map(([k,l])=>`${l}: <b>${fmt(p[k])}</b><br>`).join('')}В долг: <b>${fmt(p.debt)}</b></div>`;
  return `<div class="tiles" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div class="tile"><small>За этот визит</small><b>${fmt(d)}</b></div><div class="tile"><small>Старый долг</small><b>${fmt(d0)}</b></div></div>
  <button class="qrrow" data-act="qrbig"><img src="${QR_THUMB}" alt=""><span><b>Оплата по Kaspi QR</b><small>Нажмите, чтобы показать клиенту на весь экран</small></span></button>
- <div class="chips">${[['cash','Наличные'],['card','Перевод'],['debt','В долг']].map(([k,l])=>`<button data-pm="${k}" class="${payM===k?'on':''}">${l}</button>`).join('')}</div>
+ <div class="chips">${[...PAYM,['debt','В долг']].map(([k,l])=>`<button data-pm="${k}" class="${payM===k?'on':''}">${l}</button>`).join('')}</div>
  ${payM==='debt'?`<div class="warn">Вся сумма ${fmt(d)} уйдёт в долг точки.${d0>0?' У точки уже есть долг: согласуйте с офисом.':''}</div>`:
  `<div class="f"><label for="amt">Получено, ${esc(D.cfg.cur)}</label><input id="amt" type="number" inputmode="decimal" min="0" value="${paidOf(draft)||Math.round(d)}"></div>
  <div class="chips"><button data-fill="${Math.round(d)}">Ровно за визит</button>${d0>0?`<button data-fill="${Math.round(d+d0)}">С погашением долга ${fmt(d+d0)}</button>`:''}</div>
  <div class="m">Если получено меньше суммы, остаток запишется в долг.</div>`}`;}
 function stEnd(ro){const p=draft.pay;
- return `<div class="box"><div class="tot"><span>Отгружено</span><b>${fmt(sumQ(draft.del,draft))}</b></div><div class="tot"><span>Обмен</span><b>${fmt(retSum(draft.ret,'обмен',draft))}</b></div><div class="tot"><span>Возврат</span><b>−${fmt(retSum(draft.ret,'возврат',draft))}</b></div><hr style="border:0;border-top:1px solid var(--line)"><div class="tot"><span>Оплачено</span><b>${fmt(paidOf(draft))}</b></div><div class="tot"><span>В долг</span><b>${fmt(ro?p.debt:Math.max(0,due(draft)-paidOf(draft)))}</b></div></div>
+ return `<div class="box"><div class="tot"><span>Продано</span><b>${fmt(soldOf(draft))}</b></div><div class="tot"><span>Обмен</span><b>${(draft.ret||[]).filter(r=>r.k==='обмен').reduce((a,r)=>a+num(r.q),0)} шт</b></div><hr style="border:0;border-top:1px solid var(--line)"><div class="tot"><span>Оплачено</span><b>${fmt(paidOf(draft))}</b></div><div class="tot"><span>В долг</span><b>${fmt(ro?p.debt:Math.max(0,due(draft)-paidOf(draft)))}</b></div></div>
  ${ro?(draft.signed?'<div class="good">Накладная подписана клиентом.</div>'+sigSvg(draft.sig):'<div class="warn">Подпись клиента не отмечена.</div>'):`<div class="m">Подпись клиента пальцем</div><canvas id="sigc" width="600" height="200" style="width:100%;height:auto;aspect-ratio:3/1;background:var(--card);border-radius:12px;touch-action:none;user-select:none;-webkit-user-select:none"></canvas><button class="ib" data-act="sigclear">Очистить подпись</button><label class="chk"><input type="checkbox" id="sgn" ${draft.signed?'checked':''}> Клиент подписал накладную (если без росписи)</label>`}
  ${rcptBtn()}${waBtn()}`;}
 function readPay(){if(draft.done)return;const d=due(draft);
- if(payM==='debt'){draft.pay={cash:0,card:0,debt:d};return}
- const el=$('amt');if(!el)return;const got=Math.max(0,num(el.value));draft.pay={cash:payM==='cash'?got:0,card:payM==='card'?got:0,debt:Math.max(0,d-got)};}
+ if(payM==='debt'){draft.pay=payOf('cash',0,d);return}
+ const el=$('amt');if(!el)return;const got=Math.max(0,num(el.value));draft.pay=payOf(payM,got,Math.max(0,d-got));}
 let flushing=false;
 async function flush(){
  if(flushing||!db)return;let q=queue();const gq=LS.get('reys.geoq',[]);if(!q.length&&!gq.length)return;flushing=true;
@@ -866,7 +872,7 @@ function finish(){
  readPay();
  draft.pay.debt=Math.max(0,Math.round(due(draft)-paidOf(draft)));
  const sg=$('sgn');if(sg)draft.signed=sg.checked||!!(draft.sig&&draft.sig.length);
- draft.pr={};for(const k of new Set([...Object.keys(draft.del),...draft.ret.map(r=>r.p)]))draft.pr[k]=num(D.P[k]?.p);
+ draft.pr={};for(const k of new Set([...Object.keys(draft.del),...draft.ret.map(r=>r.p)]))draft.pr[k]=num(D.P[k]?.p);draft.cs=csSnap(draft.ret.map(r=>r.p));
  draft.d0=Math.max(0,debtOf(cur.c));draft.at=hm();draft.done=true;
  const q=queue().filter(y=>!(y.trip===cur.t.id&&y.c===cur.c));q.push({trip:cur.t.id,c:cur.c,v:draft});LS.set('reys.queue',q);
  const n=D.C[cur.c]?.n||'';closeSheet();toast('Визит закрыт: '+n);flush();}
@@ -900,7 +906,7 @@ document.addEventListener('click',async e=>{
  if(a==='rcclose'){b.closest('.rcov')?.remove();return}
  if(a==='logo'){$('logoF').click();return}
  if(a==='nologo'){try{await put('cfg/main',{...clean(D.cfg),logo:''});toast('Логотип убран')}catch(x){}return}
- if(a==='rcptdemo'){getLogo();const ps=Object.values(D.P).slice(0,3);setTimeout(()=>showRcpt({no:today.slice(2).replace(/-/g,'')+'-101',when:dLabel(today)+', 10:30',client:'Магазин «Пример»',adr:'ул. Абая, 8',staff:Object.values(D.S)[0]?.n||'Экспедитор',items:ps.map((p,i)=>({n:p.n,q:10+i*5,p:num(p.p)})),ret:ps[0]?[{k:'обмен',n:ps[0].n,q:2,r:'Брак',s:2*num(ps[0].p)}]:[],due:ps.reduce((a,p,i)=>a+(10+i*5)*num(p.p),0),cash:0,card:ps.reduce((a,p,i)=>a+(10+i*5)*num(p.p),0),debt:0,total:0,sig:null,signed:true},false),200);return}
+ if(a==='rcptdemo'){getLogo();const ps=Object.values(D.P).slice(0,3);setTimeout(()=>showRcpt({no:today.slice(2).replace(/-/g,'')+'-101',when:dLabel(today)+', 10:30',client:'Магазин «Пример»',adr:'ул. Абая, 8',staff:Object.values(D.S)[0]?.n||'Экспедитор',items:ps.map((p,i)=>({n:p.n,q:10+i*5,p:num(p.p)})),ret:ps[0]?[{k:'обмен',n:ps[0].n,q:2,r:'Брак',s:2*num(ps[0].p)}]:[],due:ps.reduce((a,p,i)=>a+(10+i*5)*num(p.p),0),pay:{card:ps.reduce((a,p,i)=>a+(10+i*5)*num(p.p),0)},debt:0,total:0,sig:null,signed:true},false),200);return}
  if(a==='xlsx'||a==='xupd'){xlsxUpdate(false);return}if(a==='xpick'){xlsxUpdate(true);return}if(ds.uv){uView=ds.uv;draw();return}
  if(a==='supnew'){supEdit();return}if(a.startsWith('supedit|')){supEdit(a.slice(8));return}if(a.startsWith('sopnew|')){const[,k,sid]=a.split('|');sopEdit(null,k,sid);return}if(a.startsWith('sopedit|')){sopEdit(a.slice(8));return}if(a==='expnew'){expEdit();return}if(a.startsWith('expedit|')){expEdit(a.slice(8));return}
  if(/^(sup|sop|exp)del\|/.test(a)){const[c,id]=a.split('|');if(c==='supdel'&&Object.values(D.SO).some(o=>o.s===id)){toast('У поставщика есть записи закупа, сначала удалите их');return}if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Точно удалить? Нажмите ещё раз';return}try{await del(c.slice(0,3)+'/'+id);closeModal();toast('Удалено')}catch(x){}return}if(a==='xtpl'){xlsxTemplate();return}if(a==='ximp'){$('xf').click();return}if(ds.per){[rFrom,rTo]=ds.per.split('|');jLimit=300;draw();return}if(ds.jv){jView=ds.jv;jSort={k:'date',d:-1};jLimit=300;draw();return}if(ds.sort){jSort={k:ds.sort,d:jSort.k===ds.sort?-jSort.d:1};draw();return}if(a==='jmore'){jLimit+=300;draw();return}
