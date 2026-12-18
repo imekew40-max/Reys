@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Рейс — учёт и приложение для автоэкспедиторов</title>
+<meta name="description" content="Маршруты, продажи, обмены, долги и касса экспедиторов — в телефоне и в офисе. Без 1С. 14 дней бесплатно.">
+<meta property="og:title" content="Рейс — учёт и приложение для автоэкспедиторов">
+<meta property="og:description" content="Маршруты, продажи, обмены, долги и касса — в телефоне экспедитора и в офисе. 14 дней бесплатно.">
+<meta property="og:image" content="og.png">
+<meta name="theme-color" content="#1450f0">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#10131c;--mute:#5b6274;--line:#e1e4ec;--card:#f3f4f8;--blue:#1f4bff;--blueD:#1238d6;--or:#d9400a;--orS:#fff0e9;--g:#0f8a4f;--gS:#e6f6ee}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{scroll-behavior:smooth}
+body{margin:0;background:#fff;color:var(--ink);font:17px/1.5 Onest,system-ui,sans-serif}
+a{color:inherit}
+.w{max-width:1160px;margin:0 auto;padding:0 max(20px,4vw)}
+header{position:sticky;top:0;z-index:5;background:#fffffff0;backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+header .w{display:flex;align-items:center;justify-content:space-between;gap:12px;height:64px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:22px;letter-spacing:-.02em;text-decoration:none}
+.brand img{width:34px;height:34px;border-radius:9px}
+.brand i{font-style:normal;color:var(--blue)}
+nav{display:flex;gap:6px;align-items:center}
+nav a.l{text-decoration:none;color:var(--mute);padding:8px 10px;font-size:15px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 22px;border-radius:14px;background:var(--blue);color:#fff;font-weight:700;text-decoration:none;font-size:16px;border:0;white-space:nowrap}
+.btn:hover{background:var(--blueD)}
+.btn.alt{background:var(--card);color:var(--ink)}
+.btn.sm{min-height:40px;padding:0 16px;font-size:15px;border-radius:11px}
+.hero{padding:64px 0 40px;display:grid;grid-template-columns:1.1fr .9fr;gap:48px;align-items:center}
+h1{font-size:clamp(36px,5.4vw,62px);line-height:1.02;letter-spacing:-.035em;margin:0 0 18px}
+h1 em{font-style:normal;color:var(--blue)}
+.lead{font-size:clamp(18px,1.8vw,21px);color:var(--mute);margin:0 0 28px;max-width:34em}
+.cta{display:flex;gap:10px;flex-wrap:wrap}
+.small{font-size:14px;color:var(--mute);margin-top:12px}
+/* phone */
+.phone{justify-self:center;width:300px;border-radius:44px;background:#0f121b;padding:12px;box-shadow:0 30px 60px -20px #1f4bff55,0 10px 30px #0002}
+.scr{background:#fff;border-radius:34px;overflow:hidden;height:590px;display:flex;flex-direction:column;font-size:13px}
+.sb{display:flex;justify-content:space-between;padding:12px 22px 6px;font-weight:600;font-size:12px}
+.ph{padding:6px 16px 10px;border-bottom:1px solid var(--line)}
+.ph b{font-size:19px;letter-spacing:-.02em}
+.ph .m{color:var(--mute);font-size:12px}
+.prog{height:6px;background:var(--card);border-radius:9px;margin-top:8px;overflow:hidden}.prog i{display:block;height:100%;width:58%;background:var(--blue);border-radius:9px}
+.stops{padding:8px 12px;display:grid;gap:8px;flex:1;overflow:hidden}
+.st{border:1px solid var(--line);border-radius:14px;padding:9px 11px;display:grid;grid-template-columns:22px 1fr auto;gap:8px;align-items:center}
+.st .n{width:22px;height:22px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-weight:700;font-size:11px}
+.st.ok .n{background:var(--gS);color:var(--g)}.st.cur{border-color:var(--blue);box-shadow:0 0 0 2px #1f4bff22}.st.cur .n{background:var(--blue);color:#fff}
+.st .t{font-weight:600;font-size:13px}.st .a{color:var(--mute);font-size:11.5px}
+.tg{font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:99px;background:var(--gS);color:var(--g);white-space:nowrap}
+.tg.o{background:var(--orS);color:var(--or)}
+.tab{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);padding:8px 6px 16px;text-align:center;font-size:10.5px;color:var(--mute)}
+.tab b{display:block;width:20px;height:20px;margin:0 auto 3px;border-radius:6px;background:var(--card)}.tab .on{color:var(--blue);font-weight:700}.tab .on b{background:var(--blue)}
+/* sections */
+section{padding:64px 0;border-top:1px solid var(--line)}
+h2{font-size:clamp(28px,3.4vw,40px);letter-spacing:-.03em;line-height:1.1;margin:0 0 14px}
+.sub{color:var(--mute);margin:0 0 34px;max-width:40em}
+.pains{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.pain{background:var(--orS);border-radius:18px;padding:18px 20px}
+.pain b{display:block;color:var(--or);margin-bottom:4px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.f{background:var(--card);border-radius:20px;padding:22px}
+.f h3{margin:0 0 6px;font-size:19px;letter-spacing:-.01em}
+.f p{margin:0;color:var(--mute);font-size:15.5px}
+.f .ic{width:40px;height:40px;border-radius:12px;background:var(--blue);color:#fff;display:grid;place-items:center;font-weight:800;margin-bottom:14px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.role{border:1px solid var(--line);border-radius:22px;padding:24px}
+.role h3{margin:0 0 10px;font-size:21px}
+.role ul{margin:0;padding-left:20px;color:var(--mute)}.role li{margin:5px 0}.role li b{color:var(--ink);font-weight:600}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;counter-reset:s}
+.step{counter-increment:s;padding-top:8px}
+.step:before{content:counter(s);display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:var(--ink);color:#fff;font-weight:800;margin-bottom:12px}
+.step b{display:block;margin-bottom:4px}.step span{color:var(--mute);font-size:15.5px}
+/* price */
+.price{display:grid;grid-template-columns:1.2fr .8fr;gap:14px;align-items:stretch}
+.pc{border:2px solid var(--blue);border-radius:24px;padding:28px;position:relative}
+.pc .big{font-size:52px;font-weight:800;letter-spacing:-.04em;line-height:1}
+.pc .big small{font-size:18px;font-weight:600;color:var(--mute);letter-spacing:0}
+.pc ul{list-style:none;padding:0;margin:20px 0 24px;display:grid;gap:8px}
+.pc li:before{content:"✓";color:var(--g);font-weight:800;margin-right:10px}
+.calc{background:var(--card);border-radius:24px;padding:28px;display:flex;flex-direction:column;gap:12px}
+.calc label{font-size:14px;color:var(--mute)}
+.calc input[type=range]{width:100%;accent-color:var(--blue)}
+.calc .row{display:flex;justify-content:space-between;align-items:baseline;border-top:1px solid var(--line);padding-top:10px}
+.calc .row b{font-size:24px;letter-spacing:-.02em}
+.badge{position:absolute;top:-14px;left:24px;background:var(--or);color:#fff;font-weight:700;font-size:13px;padding:4px 12px;border-radius:99px}
+details{border-bottom:1px solid var(--line);padding:16px 0}
+summary{font-weight:600;cursor:pointer;font-size:18px;list-style:none;display:flex;justify-content:space-between;gap:12px}
+summary:after{content:"+";color:var(--blue);font-weight:700}
+details[open] summary:after{content:"−"}
+details p{color:var(--mute);margin:10px 0 0}
+.final{background:var(--blue);color:#fff;border-radius:28px;padding:48px;text-align:center;margin:64px 0}
+.final h2{color:#fff}.final p{color:#dfe6ff;margin:0 0 24px}
+.final .btn{background:#fff;color:var(--blue)}
+footer{padding:28px 0 40px;color:var(--mute);font-size:14px}
+footer .w{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+@media (max-width:900px){.hero{grid-template-columns:1fr;padding-top:36px}.phone{transform:scale(.92)}.pains,.grid,.two,.price{grid-template-columns:1fr}.steps{grid-template-columns:1fr 1fr}nav a.l{display:none}.final{padding:32px 20px}}
+@media (max-width:520px){.steps{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><div class="w"><a class="brand" href="#"><img src="icon-180.png" alt=""><span>Рейс<i>.</i></span></a>
+<nav><a class="l" href="#how">Как работает</a><a class="l" href="#price">Цена</a><a class="l" href="#faq">Вопросы</a><a class="btn sm alt" href="index.html">Войти</a><a class="btn sm" href="index.html?new=1">Попробовать</a></nav></div></header>
+
+<main class="w">
+<div class="hero">
+ <div>
+  <h1>Экспедиторы в поле, <em>учёт</em> в телефоне</h1>
+  <p class="lead">«Рейс» ведёт маршруты, продажи, обмены брака, долги магазинов и кассу автоэкспедиторов. Офис видит всё сразу, без звонков и Excel. Не нужна 1С.</p>
+  <div class="cta"><a class="btn" href="index.html?new=1">Попробовать 14 дней бесплатно</a><a class="btn alt" id="waTop" href="#" hidden>Написать в WhatsApp</a></div>
+  <div class="small">Без карты и договора. Настройка за вечер: товары и магазины загружаются из Excel.</div>
+ </div>
+ <div class="phone" aria-hidden="true"><div class="scr">
+  <div class="sb"><span>9:41</span><span>●●● 100%</span></div>
+  <div class="ph"><div class="m">Вторник · Маршрут 2 · Имангали</div><b>7 из 12 точек</b><div class="prog"><i></i></div></div>
+  <div class="stops">
+   <div class="st ok"><span class="n">✓</span><div><div class="t">Магазин «Береке»</div><div class="a">48 500 ₸ · наличные</div></div><span class="tg">готово</span></div>
+   <div class="st ok"><span class="n">✓</span><div><div class="t">Минимаркет «Айгерим»</div><div class="a">31 200 ₸ · обмен 3 шт</div></div><span class="tg">готово</span></div>
+   <div class="st ok"><span class="n">✓</span><div><div class="t">ИП Сапарова</div><div class="a">22 000 ₸ · в долг</div></div><span class="tg o">долг</span></div>
+   <div class="st cur"><span class="n">8</span><div><div class="t">Супермаркет «Жулдыз»</div><div class="a">ул. Абая, 12 · долг 15 000 ₸</div></div><span class="tg o">сейчас</span></div>
+   <div class="st"><span class="n">9</span><div><div class="t">Магазин «Даму»</div><div class="a">мкр. Сырдарья, 4</div></div><span></span></div>
+   <div class="st"><span class="n">10</span><div><div class="t">«Арай» продукты</div><div class="a">ул. Желтоксан, 31</div></div><span></span></div>
+  </div>
+  <div class="tab"><div class="on"><b></b>Маршрут</div><div><b></b>Машина</div><div><b></b>Касса</div><div><b></b>KPI</div></div>
+ </div></div>
+</div>
+
+<section>
+ <h2>Знакомо?</h2>
+ <p class="sub">Так работает большинство дистрибьюторов с 3–15 машинами. Деньги теряются в мелочах.</p>
+ <div class="pains">
+  <div class="pain"><b>Касса не сходится</b>Вечером экспедитор сдаёт деньги, а сверить их не с чем: записи в тетради и в WhatsApp.</div>
+  <div class="pain"><b>Обмены съедают прибыль</b>Брак забирают «на глаз», и непонятно, у какого магазина и у какого экспедитора обменов больше нормы.</div>
+  <div class="pain"><b>Долги теряются</b>Кто сколько должен, знает только экспедитор. Он уволился — долги ушли вместе с ним.</div>
+ </div>
+</section>
+
+<section id="how">
+ <h2>Всё, что нужно дистрибьютору</h2>
+ <p class="sub">Два приложения в одном: телефон экспедитора и офис руководителя. Данные обновляются сразу.</p>
+ <div class="grid">
+  <div class="f"><div class="ic">1</div><h3>Маршруты по дням</h3><p>Постоянные маршруты по дням недели, загрузка машины и обычный заказ каждого магазина.</p></div>
+  <div class="f"><div class="ic">2</div><h3>Визит за минуту</h3><p>Отдал товар, забрал брак, принял оплату — чек картинкой магазину в WhatsApp.</p></div>
+  <div class="f"><div class="ic">3</div><h3>Обмены под контролем</h3><p>Обмен по себестоимости, причины, норма в % от продаж. Видно, кто и где превышает.</p></div>
+  <div class="f"><div class="ic">4</div><h3>Долги магазинов</h3><p>Кто сколько должен и с какого дня. Напоминание должнику в один клик.</p></div>
+  <div class="f"><div class="ic">5</div><h3>Касса и сдача машины</h3><p>Наличные, перевод, Kaspi QR, удалёнка. Вечером — сверка остатка и денег.</p></div>
+  <div class="f"><div class="ic">6</div><h3>Учёт и отчёты</h3><p>Закуп, поставщики, расходы, прибыль по месяцам, KPI экспедиторов. Один Excel для бухгалтера.</p></div>
+ </div>
+</section>
+
+<section>
+ <div class="two">
+  <div class="role"><h3>Экспедитору</h3><ul><li><b>Маршрут на сегодня</b> и кнопка «Поехать» в 2ГИС или Яндекс</li><li><b>Работает без интернета</b>, визиты уходят сами, когда появится связь</li><li><b>Свой KPI</b> за день, неделю и месяц</li><li>Ставится на iPhone и Android как приложение</li></ul></div>
+  <div class="role"><h3>Руководителю</h3><ul><li><b>Сколько точек прошёл</b> каждый экспедитор — прямо сейчас</li><li><b>Продажи, обмены, долги</b> по экспедиторам и магазинам</li><li><b>Прибыль</b>: продано − закуп − расходы</li><li>Работает на компьютере и телефоне</li></ul></div>
+ </div>
+</section>
+
+<section>
+ <h2>Старт за один вечер</h2>
+ <div class="steps">
+  <div class="step"><b>Регистрация</b><span>Название компании, почта, пароль. Пробные 14 дней начинаются сразу.</span></div>
+  <div class="step"><b>Товары и магазины</b><span>Заполните наш Excel-шаблон и загрузите его одной кнопкой.</span></div>
+  <div class="step"><b>Экспедиторы</b><span>Отправьте им ссылку-приглашение. Они регистрируются, вы даёте доступ.</span></div>
+  <div class="step"><b>Первый рейс</b><span>Утром экспедитор открывает маршрут, вечером вы видите итог дня.</span></div>
+ </div>
+</section>
+
+<section id="price">
+ <h2>Одна понятная цена</h2>
+ <p class="sub">Платите только за экспедиторов. Офис, бухгалтер и руководитель — бесплатно.</p>
+ <div class="price">
+  <div class="pc"><span class="badge">14 дней бесплатно</span>
+   <div class="big"><span id="pPrice">4 900</span> ₸ <small>в месяц за экспедитора</small></div>
+   <ul><li>Все функции, без урезанных тарифов</li><li>Неограниченно магазинов, товаров и визитов</li><li>Офисных пользователей — сколько нужно</li><li>Помощь с настройкой и загрузкой данных</li><li>Год сразу — 2 месяца в подарок</li></ul>
+   <a class="btn" href="index.html?new=1">Начать бесплатно</a>
+  </div>
+  <div class="calc">
+   <label for="n">Сколько у вас экспедиторов? <b id="nOut">4</b></label>
+   <input type="range" id="n" min="1" max="30" value="4">
+   <div class="row"><span>В месяц</span><b id="mOut"></b></div>
+   <div class="row"><span>За год (10 месяцев)</span><b id="yOut"></b></div>
+   <div class="small" style="margin-top:auto">Оплата по счёту или Kaspi. Без скрытых платежей, отменить можно в любой момент — данные остаются у вас в Excel.</div>
+  </div>
+ </div>
+</section>
+
+<section id="faq">
+ <h2>Вопросы</h2>
+ <details><summary>Нужна ли 1С или другая программа?</summary><p>Нет. «Рейс» сам ведёт товары, магазины, продажи, закуп и расходы. Для бухгалтера есть выгрузка в один Excel-файл.</p></details>
+ <details><summary>Что если в дороге нет интернета?</summary><p>Экспедитор продолжает работать: визиты сохраняются в телефоне и отправляются сами, когда появится связь.</p></details>
+ <details><summary>Нужно ли что-то скачивать из App Store?</summary><p>Нет. Приложение открывается по ссылке и ставится на экран «Домой» на iPhone и Android — выглядит и работает как обычное приложение, обновляется само.</p></details>
+ <details><summary>Кто видит наши данные?</summary><p>Только ваша компания. Экспедитор видит свои маршруты и не видит закуп, поставщиков и расходы. Данные хранятся в защищённой облачной базе, а полную копию можно скачать в любой момент.</p></details>
+ <details><summary>Что будет, когда закончится пробный период?</summary><p>Ничего не пропадёт. Без оплаты данные можно смотреть и выгружать, а новые записи начнут сохраняться после оплаты.</p></details>
+ <details><summary>Сколько экспедиторов можно подключить?</summary><p>Сколько угодно. На пробном периоде — до 3, дальше столько, сколько оплачено.</p></details>
+</section>
+
+<div class="final"><h2>Попробуйте на своём маршруте</h2><p>14 дней бесплатно. Настроим вместе с вами, если нужно.</p><div class="cta" style="justify-content:center"><a class="btn" href="index.html?new=1">Создать компанию</a><a class="btn alt" id="waBot" href="#" hidden style="background:#ffffff22;color:#fff">Написать в WhatsApp</a></div></div>
+</main>
+<footer><div class="w"><span>© <span id="yr"></span> «Рейс» — учёт для дистрибуции</span><span><a href="oferta.html">Публичная оферта</a> · <a href="index.html">Вход</a></span></div></footer>
+<script src="config.js"></script>
+<script>
+const C=window.REYS_CFG||{},P=+(C.price||4900),fmt=n=>Math.round(n).toLocaleString('ru-RU')+' ₸';
+document.getElementById('pPrice').textContent=P.toLocaleString('ru-RU');
+document.getElementById('yr').textContent=new Date().getFullYear();
+const n=document.getElementById('n'),upd=()=>{const k=+n.value;document.getElementById('nOut').textContent=k;document.getElementById('mOut').textContent=fmt(k*P);document.getElementById('yOut').textContent=fmt(k*P*10)};n.oninput=upd;upd();
+if(C.wa){const h='https://wa.me/'+String(C.wa).replace(/\D/g,'')+'?text='+encodeURIComponent('Здравствуйте! Интересует «Рейс» для нашей компании.');for(const id of['waTop','waBot']){const a=document.getElementById(id);a.href=h;a.target='_blank';a.rel='noopener';a.hidden=false}}
+</script>
+</body>
+</html>
