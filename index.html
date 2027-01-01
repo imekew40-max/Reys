@@ -12,6 +12,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Рейс">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' data: blob: https://kptvhmlxefjmbwjexixu.supabase.co wss://kptvhmlxefjmbwjexixu.supabase.co https://fonts.googleapis.com https://fonts.gstatic.com; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -177,7 +179,7 @@ td input.q{width:64px;min-height:38px;text-align:right;padding:0 6px}
 <input type="file" id="xf" accept=".xlsx,.xls" hidden>
 <input type="file" id="bf" accept=".json,application/json" hidden>
 <script src="config.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="vendor/supabase.js"></script>
 <script src="shim.js"></script>
 <script>if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))</script>
 <script>
@@ -316,6 +318,7 @@ function bkBanner(){
  const t=n===null?'Резервная копия ещё ни разу не скачивалась.':'Копия делалась '+n+' '+w+' назад.';
  return `<div class="warn">${t} Нажмите «Скачать копию» и сохраните файл.</div>`}
 /* ---------- visits as separate records, helpers ---------- */
+const safe=x=>typeof x==='string'?x.replace(/[<>"'`]/g,''):Array.isArray(x)?x.map(safe):x&&typeof x==='object'?Object.fromEntries(Object.entries(x).map(([k,v])=>[safe(k),safe(v)])):x;
 function rebuildR(){const o={};for(const[id,r]of Object.entries(RR))o[id]={...r,v:{...(r.v||{})}};
  for(const x of Object.values(VV)){const{id,trip,c,date,staff,...v}=x;const t=o[trip]||(o[trip]={id:trip,date,staff,v:{}});t.v[c]=v}
  D.R=o}
@@ -648,12 +651,22 @@ OV.journal=()=>{if(uView!=='sales')return accShell(ACCV[uView]());const cols=JC[
  <tbody>${sh.map(r=>`<tr>${cols.map(([k,,t])=>`<td class="${t!=='t'?'n':''}">${cellF(r[k],t)}${k==='client'&&r.fixed?' <span class="tag">исправлено</span>':''}</td>`).join('')}${jView==='visits'&&r.trip?`<td><button class="ib" data-ev="${esc(r.trip)}|${esc(r.cid)}">Изменить</button></td>`:jView==='visits'?'<td></td>':''}</tr>`).join('')||`<tr><td colspan="${cols.length}" class="empty">За период ничего нет.</td></tr>`}</tbody>
  <tfoot><tr>${cols.map(([k,,t],i)=>`<td class="${t!=='t'?'n':''}">${i===0?'Итого: '+rows.length:t!=='t'?cellF(tot[k],t):''}</td>`).join('')}${jView==='visits'?'<td></td>':''}</tr></tfoot></table></div>
  ${rows.length>jLimit?`<p class="note">Показано ${jLimit} из ${rows.length} строк. <button class="ib" data-act="jmore">Показать ещё</button> Итоги считаются по всем строкам.</p>`:''}`)};
+/* прибыль по точкам: продано − себестоимость проданного и обменов */
+function pointRows(tr){const m={};
+ for(const t of tr)for(const[c,v]of Object.entries(D.R[t.id]?.v||{})){if(!v?.done)continue;const a=m[c]||(m[c]={n:0,sold:0,ex:0,profit:0,empty:0});
+  const s=soldOf(v),e=exCost(v.ret,v);let cg=0;for(const[p,q]of Object.entries(v.del||{}))cg+=num(q)*cost(p,v);
+  a.n++;a.sold+=s;a.ex+=e;a.profit+=s-cg-e;if(!s)a.empty++}
+ return Object.entries(m).map(([c,a])=>({c,...a,per:a.profit/a.n})).sort((x,y)=>x.per-y.per)}
+function pointTable(tr){const rows=pointRows(tr),trip=num(D.cfg.trip)||500;
+ const verdict=r=>r.n<3?['','Мало визитов']:r.profit<=0?['bad','Уходить']:r.per<trip?['bad','Не окупает заезд']:['ok','Оставить'];
+ return `<h3>Прибыль по точкам</h3><div class="scroll"><table><thead><tr><th>Точка</th><th>Решение</th><th class="n">Визиты</th><th class="n">Продано</th><th class="n">Обмены (себест.)</th><th class="n">Прибыль</th><th class="n">За визит</th></tr></thead><tbody>${rows.map(r=>{const[cl,t]=verdict(r);return `<tr><td><button class="ib" data-ec="${esc(r.c)}">${esc(D.C[r.c]?.n||'—')}</button>${D.C[r.c]?.closed?' <span class="tag">закрыт</span>':''}</td><td class="${cl}">${t}</td><td class="n">${r.n}</td><td class="n">${fmt(r.sold)}</td><td class="n">${fmt(r.ex)}</td><td class="n ${r.profit<=0?'bad':''}">${fmt(r.profit)}</td><td class="n">${fmt(r.per)}</td></tr>`}).join('')||'<tr><td colspan="7" class="empty">За период визитов нет.</td></tr>'}</tbody></table></div><p class="note">Сверху самые слабые. Прибыль = продано минус себестоимость проданного и обменов. Расход на один заезд принят ${fmt(trip)}; решение даётся после 3 визитов.</p>`}
 OV.reports=()=>{
  const tr=tripsIn(rFrom,rTo),k=calc(tr);
  const rows=sortN(D.S).map(s=>({s,c:calc(tr.filter(t=>t.staff===s.id))})).filter(x=>x.c.stops);
  const mx=Math.max(1,...Object.values(k.rs)),lim=num(D.cfg.exLimit);
  return `<div class="bar0"><h1 style="margin:0;flex:1 1 260px">Отчёты</h1><div class="f"><label for="rf">С</label><input type="date" id="rf" value="${rFrom}"></div><div class="f"><label for="rt">По</label><input type="date" id="rt" value="${rTo}"></div></div>${periodBar()}
  <div class="tiles"><div class="tile"><small>План продаж</small><b>${fmt(k.plan)}</b></div><div class="tile"><small>Продано</small><b>${fmt(k.sold)}</b></div><div class="tile"><small>Выполнение</small><b>${p1(pct(k.sold,k.plan))}</b></div><div class="tile"><small>Обмены (по себест.)</small><b class="${pct(k.ex,k.sold)>lim?'bad':'ok'}">${p1(pct(k.ex,k.sold))}</b></div></div>
+ ${pointTable(tr)}
  <h3>KPI экспедиторов</h3>
  <div class="scroll"><table><thead><tr><th>Экспедитор</th><th class="n">План</th><th class="n">Факт</th><th class="n">% плана</th><th class="n">Точки</th><th class="n">Точность</th><th class="n">Сбор денег</th><th class="n">Обмены</th></tr></thead><tbody>
  ${rows.map(({s,c})=>{const ex=pct(c.ex,c.sold);return `<tr><td><b>${esc(s.n)}</b></td><td class="n">${fmt(c.plan)}</td><td class="n">${fmt(c.sold)}</td><td class="n">${p1(pct(c.sold,c.plan))}</td><td class="n">${c.done}/${c.stops}</td><td class="n">${p1(pct(c.hit,c.ordered))}</td><td class="n">${p1(pct(c.paid,c.owed))}</td><td class="n ${ex>lim?'bad':'ok'}">${p1(ex)}</td></tr>`}).join('')||'<tr><td colspan="8" class="empty">За период маршрутов нет.</td></tr>'}
@@ -705,7 +718,7 @@ function importModal(kind){
   toast('Добавлено: '+n)});}
 /* ---------- EXCEL ---------- */
 let XL=null;
-function loadXL(){if(XL)return XL;XL=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';sc.onload=()=>ok(window.XLSX);sc.onerror=()=>{XL=null;no(new Error('xlsx'))};document.head.appendChild(sc)});return XL}
+function loadXL(){if(XL)return XL;XL=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='vendor/xlsx.full.min.js';sc.onload=()=>ok(window.XLSX);sc.onerror=()=>{XL=null;no(new Error('xlsx'))};document.head.appendChild(sc)});return XL}
 async function xlsxTemplate(){let X;try{X=await loadXL()}catch(e){toast('Нет связи');return}const wb=X.utils.book_new();
  const add=(n,a)=>{const ws=X.utils.aoa_to_sheet(a);ws['!cols']=a[0].map(()=>({wch:28}));X.utils.book_append_sheet(wb,ws,n)};
  add('Экспедиторы',[['Имя','Машина (номер)','Телефон'],['Пример: Ержан Ахметов','123 ABC 11','+7 700 123-45-67']]);
@@ -733,7 +746,7 @@ async function xlsxImport(file){
  }catch(e){toast(e?.code==='invalid_argument'?'Нет прав на запись':`Загрузка прервалась на ${n} из ${all}. Загрузите файл ещё раз, дублей не будет`)}}
 /* ---------- DRIVER ---------- */
 let cur=null,step=0,draft=null,addP=null,addQ=1,addR=null,addK='обмен',payM='cash',dDate=today;
-const queue=()=>LS.get('reys.queue',[]);
+const queue=()=>safe(LS.get('reys.queue',[]));
 function myTrip(){return myStaff?planFor(dDate,myStaff):null}
 function myRun(){const t=myTrip();if(!t)return{};const q={};for(const x of queue())if(x.trip===t.id)q[x.c]=x.v;return{...(D.R[t.id]?.v||{}),...q}}
 function stock(extra){const t=myTrip();const st={...(t?.load||{})};
@@ -812,7 +825,7 @@ function dKpi(){
 function openStop(c){
  const t=myTrip();if(!t)return;if(dDate!==today&&!myRun()[c]?.done){toast(dDate<today?'Этот визит не был закрыт. Исправить прошлый день может офис':'Визит можно открыть в день маршрута');return}cur={t,s:(t.stops||[]).find(x=>x.c===c)||{c,o:{}},c};const v=myRun()[c];
  if(v){draft=exInit(JSON.parse(JSON.stringify(v)))}else{draft=exSync({g:{...(cur.s.o||{})},t:{},rr:defR(),del:{},ret:[],pay:payOf('cash',0,0),signed:false,done:false})}
- step=v?.done?3:0;payM=v?(PAYM.find(([k])=>num(v.pay?.[k]))?.[0]||(num(v.pay?.debt)?'debt':'cash')):'cash';addP=prods()[0]?.id;addR=(D.cfg.reasons||DEF.reasons)[0];addQ=1;drawSheet();$('sheet').classList.add('open');}
+ step=v?.done?3:0;payM=v?(PAYM.find(([k])=>num(v.pay?.[k]))?.[0]||(num(v.pay?.debt)?'debt':'cash')):'';addP=prods()[0]?.id;addR=(D.cfg.reasons||DEF.reasons)[0];addQ=1;drawSheet();$('sheet').classList.add('open');}
 function closeSheet(){$('sheet').classList.remove('open');cur=null;draft=null;render()}
 function drawSheet(){
  const c=D.C[cur.c]||{},ro=!!draft.done,d=due(draft),d0=debtOf(cur.c);
@@ -859,7 +872,7 @@ function stPay(ro){
  return `<div class="tiles" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div class="tile"><small>За этот визит</small><b>${fmt(d)}</b></div><div class="tile"><small>Старый долг</small><b>${fmt(d0)}</b></div></div>
  <button class="qrrow" data-act="qrbig"><img src="${QR_THUMB}" alt=""><span><b>Оплата по Kaspi QR</b><small>Нажмите, чтобы показать клиенту на весь экран</small></span></button>
  <div class="chips">${[...PAYM,['debt','В долг']].map(([k,l])=>`<button data-pm="${k}" class="${payM===k?'on':''}">${l}</button>`).join('')}</div>
- ${payM==='debt'?`<div class="warn">Вся сумма ${fmt(d)} уйдёт в долг точки.${d0>0?' У точки уже есть долг: согласуйте с офисом.':''}</div>`:
+ ${!payM?`<div class="m" style="font-size:15px;font-weight:600">Выберите, как оплатили.</div>`:payM==='debt'?`<div class="warn">Вся сумма ${fmt(d)} уйдёт в долг точки.${d0>0?' У точки уже есть долг: согласуйте с офисом.':''}</div>`:
  `<div class="f"><label for="amt">Получено, ${esc(D.cfg.cur)}</label><input id="amt" type="number" inputmode="decimal" min="0" value="${paidOf(draft)||Math.round(d)}"></div>
  <div class="chips"><button data-fill="${Math.round(d)}">Ровно за визит</button>${d0>0?`<button data-fill="${Math.round(d+d0)}">С погашением долга ${fmt(d+d0)}</button>`:''}</div>
  <div class="m">Если получено меньше суммы, остаток запишется в долг.</div>`}`;}
@@ -868,16 +881,20 @@ function stEnd(ro){const p=draft.pay;
  ${ro?(draft.signed?'<div class="good">Накладная подписана клиентом.</div>'+sigSvg(draft.sig):'<div class="warn">Подпись клиента не отмечена.</div>'):`<div class="m">Подпись клиента пальцем</div><canvas id="sigc" width="600" height="200" style="width:100%;height:auto;aspect-ratio:3/1;background:var(--card);border-radius:12px;touch-action:none;user-select:none;-webkit-user-select:none"></canvas><button class="ib" data-act="sigclear">Очистить подпись</button><label class="chk"><input type="checkbox" id="sgn" ${draft.signed?'checked':''}> Клиент подписал накладную (если без росписи)</label>`}
  ${rcptBtn()}${waBtn()}`;}
 function readPay(){if(draft.done)return;const d=due(draft);
+ if(!payM){draft.pay=payOf('cash',0,d>0?d:0);return}
  if(payM==='debt'){draft.pay=payOf('cash',0,d);return}
  const el=$('amt');if(!el)return;const got=Math.max(0,num(el.value));draft.pay=payOf(payM,got,Math.max(0,d-got));}
 let flushing=false;
 async function flush(){
  if(flushing||!db)return;let q=queue();const gq=LS.get('reys.geoq',[]);if(!q.length&&!gq.length)return;flushing=true;
  for(const x of gq){try{if(String(x.trip).endsWith('_office')){await db.doc('clients/'+x.c).update({g:x.g})}else{const ref=db.doc('runs/'+x.trip);const s=await ref.get();if(s.exists)await ref.update({g:{[x.c]:x.g}});else{const pl=planFor(x.trip.slice(0,10),x.trip.slice(11));await ref.set({date:x.trip.slice(0,10),staff:x.trip.slice(11),stops:pl?.stops||[],load:pl?.load||{},v:{},g:{[x.c]:x.g}})}}LS.set('reys.geoq',LS.get('reys.geoq',[]).filter(y=>!(y.c===x.c&&y.g[2]===x.g[2])))}catch(e){break}}
- for(const x of q){try{const ref=db.doc('runs/'+x.trip);const s=await ref.get();if(!s.exists){const pl=planFor(x.trip.slice(0,10),x.trip.slice(11));await ref.set({date:x.trip.slice(0,10),staff:x.trip.slice(11),stops:pl?.stops||[],load:pl?.load||{}})}try{await db.doc('visits/'+x.trip+'_'+x.c).set({trip:x.trip,c:x.c,date:x.trip.slice(0,10),staff:x.trip.slice(11),...x.v})}catch(e2){if(e2&&e2.code==='invalid_argument')await ref.update({v:{[x.c]:x.v}});else throw e2}LS.set('reys.queue',queue().filter(y=>!(y.trip===x.trip&&y.c===x.c)))}catch(e){break}}
+ for(const x of q){try{const ref=db.doc('runs/'+x.trip);const s=await ref.get();if(!s.exists){const pl=planFor(x.trip.slice(0,10),x.trip.slice(11));await ref.set({date:x.trip.slice(0,10),staff:x.trip.slice(11),stops:pl?.stops||[],load:pl?.load||{}})}try{await db.doc('visits/'+x.trip+'_'+x.c).set({trip:x.trip,c:x.c,date:x.trip.slice(0,10),staff:x.trip.slice(11),...x.v})}catch(e2){if(e2&&e2.code==='invalid_argument')await ref.update({v:{[x.c]:x.v}});else throw e2}LS.set('reys.queue',queue().filter(y=>!(y.trip===x.trip&&y.c===x.c)))}catch(e){if(e&&e.code==='invalid_argument'){toast('Визит не принят: старше 7 дней или нет доступа. Сообщите в офис');continue}break}}
  flushing=false;render();}
 function finish(){
  readPay();
+ if(!payM&&due(draft)>0){step=2;drawSheet();toast('Выберите, как оплатили');return}
+ const empty=!Object.values(draft.del||{}).some(q=>num(q)>0)&&!(draft.ret||[]).length&&!paidOf(draft);
+ if(empty){const btn=$('sheet').querySelector('[data-act=finish]');if(btn&&!btn.dataset.sure){btn.dataset.sure=1;btn.textContent='Ничего не оставили? Нажмите ещё раз';return}}
  draft.pay.debt=Math.max(0,Math.round(due(draft)-paidOf(draft)));
  const sg=$('sgn');if(sg)draft.signed=sg.checked||!!(draft.sig&&draft.sig.length);
  draft.pr={};for(const k of new Set([...Object.keys(draft.del),...draft.ret.map(r=>r.p)]))draft.pr[k]=num(D.P[k]?.p);draft.cs=csSnap(draft.ret.map(r=>r.p));
@@ -944,6 +961,7 @@ document.addEventListener('click',async e=>{
  if(ds.open){openStop(ds.open);return}
  if(!draft)return;
  if(step===2&&!draft.done&&(ds.step||a==='nextstep'))readPay();
+ if(a==='nextstep'&&step===2&&!draft.done&&!payM&&due(draft)>0){toast('Выберите, как оплатили');return}
  if(a==='qrbig'){const o=document.createElement('button');o.className='qrov';o.dataset.act='qrclose';o.innerHTML=`<img src="${QR_IMG}" alt="Kaspi QR для оплаты"><span>Нажмите в любом месте, чтобы закрыть</span>`;document.body.appendChild(o);return}
  if(a==='qrclose'){b.remove();return}
  if(a==='sigclear'){draft.sig=[];draft.signed=false;drawSheet();return}
@@ -1010,7 +1028,7 @@ document.addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.altKey||!a
  if(!db){clearTimeout(timer);$('root').innerHTML='<div class="wrapO"><h1>База недоступна</h1><p>Войдите в claude.ai и откройте страницу по ссылке-приглашению.</p></div>';$('st').innerHTML='<b></b>Нет доступа';return}
  const map={products:'P',clients:'C',staff:'S',trips:'T',runs:'R',pays:'Y',routes:'Q',visits:'V',closes:'Z',...(admin?{sup:'SU',sop:'SO',exp:'EX'}:{})};
  for(const[col,key]of Object.entries(map)){
-  db.collection(col).onSnapshot(s=>{const o={};for(const d of s.docs)o[d.id]={...d.data(),id:d.id};if(key==='R'){RR=o;rebuildR()}else if(key==='V'){VV=o;rebuildR()}else D[key]=o;dc=null;ver++;if(!s.metadata.fromCache){live=true;clearTimeout(timer)}render()},()=>{live=false;render()});}
+  db.collection(col).onSnapshot(s=>{const o={};for(const d of s.docs)o[d.id]={...(key==='R'||key==='V'?safe(d.data()):d.data()),id:d.id};if(key==='R'){RR=o;rebuildR()}else if(key==='V'){VV=o;rebuildR()}else D[key]=o;dc=null;ver++;if(!s.metadata.fromCache){live=true;clearTimeout(timer)}render()},()=>{live=false;render()});}
  db.doc('cfg/main').onSnapshot(s=>{D.cfg={...DEF,...(s.exists?s.data():{})};render()},()=>{});
  draw();flush();setupDesktop();
 })();
